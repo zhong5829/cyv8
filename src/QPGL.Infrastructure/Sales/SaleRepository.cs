@@ -207,8 +207,10 @@ public sealed class SaleRepository(SqlConnectionFactory factory, IDocNoService d
                 foreach (var alloc in allocs)
                 {
                     var b = batches.First(x => x.id == alloc.Kcid);
-                    if (!beforeSnapshot.TryAdd(alloc.Kcid, b.kcamount))
-                        beforeSnapshot[alloc.Kcid] = Math.Min(beforeSnapshot[alloc.Kcid], b.kcamount);
+                    // 事务前快照 = 本事务首次读取值（生产缺陷修复 2026-11-29）：同一批次被本单多行分配时，
+                    // 后续行的批次重查读到的是本单已扣减后的库存，绝不能覆盖快照（原 Math.Min 污染基准，
+                    // 导致断言期望值少计一次扣减 → 误报 CONTRACT_VIOLATION 回滚，生产 tbisto.id=9694 实证）。
+                    beforeSnapshot.TryAdd(alloc.Kcid, b.kcamount);
 
                     var price = line.Price ?? b.oprc;
                     // 车型（2026-10-30 修复）：销售编辑窗可改，行值非空优先；旧 row548 语义 PTY=TY 同源

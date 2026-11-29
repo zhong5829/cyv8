@@ -216,7 +216,11 @@ public class ContractReplayTests
             using var conn = ReplayEnv.Open();
             seed = LegacyReplay.GetSeedBatches(conn, 1);
             var paper = LegacyReplay.Sale(conn, new List<(LegacyReplay.Batch, decimal)> { (seed[0], 1m) }, per);
+            // 退款方式两侧统一补「现金」（tbsada.guno 默认空、Validator 必填；ReturnOneLine 从原单行复制 guno）
+            conn.Execute("UPDATE tbsada SET guno = N'现金' WHERE paper = @paper", new { paper = Ansi(paper, 10) });
             var retPaper = LegacyReplay.ReturnOneLine(conn, paper, 1m, per);
+            // ReturnOneLine 简化回放未带确认退货窗 CBOPAPERTYPE 默认「门店」（原单头为空时），此处补齐对齐
+            conn.Execute("UPDATE tbsada_header SET papertype = N'门店' WHERE paper = @paper", new { paper = Ansi(retPaper, 10) });
             return new List<string> { paper, retPaper };
         });
 
@@ -230,11 +234,15 @@ public class ContractReplayTests
                 Lines = [new SaleLineInput { Cp = seed[0].Cp, Nno = seed[0].Nno, Qty = 1m }],
             }, per).GetAwaiter().GetResult().Paper;
 
+            using var conn = ReplayEnv.Open();
+            conn.Execute("UPDATE tbsada SET guno = N'现金' WHERE paper = @paper", new { paper = Ansi(paper, 10) });
+
             var source = ret.GetSourceAsync(paper, CancellationToken.None).GetAwaiter().GetResult();
             var retPaper = ret.CreateAsync(new CreateSaleReturnCommand
             {
                 Dept = ReplayConfig.Dept,
                 SourcePaper = paper,
+                RefundMethod = "现金",   // 与旧回放 ReturnOneLine fkfs='现金' 对齐（校验器必填）
                 Lines = [new SaleReturnLineInput { RowId = source.Lines[0].RowId, Qty = 1m }],
             }, per).GetAwaiter().GetResult().Paper;
             return new List<string> { paper, retPaper };

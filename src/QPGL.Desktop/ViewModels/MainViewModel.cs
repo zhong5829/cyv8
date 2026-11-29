@@ -249,6 +249,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             "A7" => "商品税则号查询",
             "A8" => "系统定义",
             "AA" => "分类码定义",
+            "A8DUP" => "重复配件合并",
             _ => "属性定义",
         };
         if (!Guard(code, name)) return;
@@ -260,6 +261,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case "A4": OpenTab("tjgl", "套件管理", () => new AttrTransferKitControl()); break;
             case "A7": OpenTab("complex", "商品税则号查询", () => new BasicAttrControls()); break;
             case "A8": OpenTab("sysdef", "系统定义", () => new SystemDefineControl()); break;
+            case "A8DUP": OpenTab("dupMerge", "重复配件合并", () => new DuplicatePartMergeControl()); break;
             default: OpenTab("dccoef", "分类码定义", () => new BasicAttrControls()); break;
         }
     }

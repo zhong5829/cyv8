@@ -86,6 +86,7 @@ public static class Db
     public static IComplexRepository Complex { get; private set; } = null!;
     public static IDcCoefRepository DcCoef { get; private set; } = null!;
     public static ISysDefineRepository SysDefine { get; private set; } = null!;
+    public static IDuplicatePartRepository DuplicateParts { get; private set; } = null!;
     public static IOrsaRepository Orsa { get; private set; } = null!;
     public static IDmService Dm { get; private set; } = null!;
     public static IVinQueryService VinQuery { get; private set; } = null!;
@@ -172,6 +173,7 @@ public static class Db
         Complex = new ComplexRepository(Factory);
         DcCoef = new DcCoefRepository(Factory);
         SysDefine = new SysDefineRepository(Factory);
+        DuplicateParts = new DuplicatePartRepository(Factory);
         Orsa = new OrsaRepository(Factory);
 
         Initialized = true;

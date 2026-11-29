@@ -1,0 +1,108 @@
+<UserControl x:Class="QPGL.Desktop.Views.DuplicatePartMergeControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="UserControl_Loaded">
+    <DockPanel Margin="8">
+        <!-- 工具条 -->
+        <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="一键扫描" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ScanCommand}"/>
+                <Button Content="全选" Command="{Binding SelectAllCommand}" Padding="14,3" Margin="8,0,0,0"/>
+                <Button Content="全不选" Command="{Binding SelectNoneCommand}" Padding="14,3" Margin="8,0,0,0"/>
+                <Button Content="一键合并" Command="{Binding MergeCommand}" Padding="14,3" Margin="16,0,0,0"
+                        ToolTip="单事务原子合并：库存求和、进价按库存加权、单据引用改指向、冗余批次行删除"/>
+                <TextBlock Text="（合并不可逆，执行前请确认勾选范围）" Foreground="#888" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="11"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 消息条 -->
+        <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,6">
+            <TextBlock Text="{Binding Message}" Foreground="{StaticResource BrandBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- 分组明细（下表） -->
+        <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                BorderThickness="1" CornerRadius="3" Padding="6,4" Margin="0,6,0,0">
+            <StackPanel>
+                <TextBlock Text="批次明细（★ = 合并后保留的主批次）" FontWeight="Bold" Margin="2,2,0,4" FontSize="12"/>
+                <DataGrid ItemsSource="{Binding DetailRows}" AutoGenerateColumns="False" CanUserAddRows="False"
+                          HeadersVisibility="Column" FontSize="12" IsReadOnly="True" Height="150">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="批次id" Binding="{Binding Id}" Width="60"/>
+                        <DataGridTextColumn Header="库存" Binding="{Binding Kcamount}" Width="60" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="进价" Binding="{Binding Iprc}" Width="65" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="零售价" Binding="{Binding Oprc}" Width="65" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="批发价" Binding="{Binding Oprb}" Width="65" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="进货流水号" Binding="{Binding Xno}" Width="80" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="批次日期" Binding="{Binding Kcbhdate, StringFormat=yyyy-MM-dd}" Width="85"/>
+                        <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="*"/>
+                        <DataGridTextColumn Header="被引用" Binding="{Binding RefCount}" Width="60" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTemplateColumn Header="保留" Width="55">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock HorizontalAlignment="Center" Foreground="Red" FontWeight="Bold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value=""/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsKeeper}" Value="True">
+                                                        <Setter Property="Text" Value="★保留"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </Border>
+
+        <!-- 重复组（上表，勾选默认全选） -->
+        <DataGrid ItemsSource="{Binding Groups}" AutoGenerateColumns="False" CanUserAddRows="False"
+                  HeadersVisibility="Column" FontSize="12" IsReadOnly="False"
+                  SelectedItem="{Binding SelectedGroup}" SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="选择" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
+                <DataGridTextColumn Header="厂牌" Binding="{Binding Cp}" Width="60" IsReadOnly="True"/>
+                <DataGridTextColumn Header="内部编号" Binding="{Binding Nno}" Width="115" IsReadOnly="True"/>
+                <DataGridTextColumn Header="名称" Binding="{Binding Na1}" Width="*" IsReadOnly="True"/>
+                <DataGridTextColumn Header="车型" Binding="{Binding Ty}" Width="95" IsReadOnly="True"/>
+                <DataGridTextColumn Header="货位" Binding="{Binding Posi}" Width="60" IsReadOnly="True"/>
+                <DataGridTextColumn Header="库号" Binding="{Binding Depotno}" Width="50" IsReadOnly="True"/>
+                <DataGridTextColumn Header="批次数" Binding="{Binding BatchCount}" Width="55" IsReadOnly="True" ElementStyle="{StaticResource NumCellRight}"/>
+                <DataGridTextColumn Header="库存合计" Binding="{Binding StockSum}" Width="65" IsReadOnly="True" ElementStyle="{StaticResource NumCellRight}"/>
+                <DataGridTextColumn Header="保留id" Binding="{Binding KeeperId}" Width="60" IsReadOnly="True" ElementStyle="{StaticResource NumCellRight}"/>
+                <DataGridTextColumn Header="引用数" Binding="{Binding TotalRefs}" Width="55" IsReadOnly="True" ElementStyle="{StaticResource NumCellRight}"/>
+                <DataGridTemplateColumn Header="提示" Width="170" IsReadOnly="True">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding TagText}" Margin="4,0" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding TagKind}" Value="Same">
+                                                <Setter Property="Foreground" Value="Red"/>
+                                                <Setter Property="FontWeight" Value="Bold"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding TagKind}" Value="Price">
+                                                <Setter Property="Foreground" Value="DarkOrange"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding TagKind}" Value="Zero">
+                                                <Setter Property="Foreground" Value="Goldenrod"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

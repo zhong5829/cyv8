@@ -37,6 +37,8 @@
                     <MenuItem Header="商品税则号查询" Command="{Binding OpenAttrBasicCommand}" CommandParameter="A7" ToolTip="A7（fr_complex：tbcomplex）"/>
                     <MenuItem Header="系统定义" Command="{Binding OpenAttrBasicCommand}" CommandParameter="A8" ToolTip="A8（fr_system：公司信息/厂牌/字典/参数）"/>
                     <Separator/>
+                    <MenuItem Header="重复配件合并" Command="{Binding OpenAttrBasicCommand}" CommandParameter="A8DUP" ToolTip="A8 权限（扫描业务键重复批次组，勾选后一键合并：库存求和/进价加权/引用改指向）"/>
+                    <Separator/>
                     <MenuItem Header="单号前缀设置" Command="{Binding OpenDocNoPrefixCommand}" ToolTip="A9（一期交付）"/>
                     <MenuItem Header="分类码定义" Command="{Binding OpenAttrBasicCommand}" CommandParameter="AA" ToolTip="AA（fr_dccoef：tbdccoef）"/>
                 </MenuItem>

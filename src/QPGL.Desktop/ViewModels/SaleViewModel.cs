@@ -486,15 +486,24 @@ public partial class SaleViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>双击配件搜索行 → 弹销售编辑对话框（qp11 SellEditDialog 风格），确认后加入明细。</summary>
+    private bool _addingLine;   // 防重入锁（生产缺陷修复 2026-11-29）：检查与加行之间有 await+模态弹窗（嵌套消息泵），
+                                // 快速重复回车/双击会双双通过防重检查 → 同配件两行（生产 OPT C-XC78R 两行实证）
     public async System.Threading.Tasks.Task AddLineViaDialogAsync(PartItem part)
     {
+        if (_addingLine)
+        {
+            Message = $"配件 {part.Nno.Trim()} 正在编辑中，请勿重复提交";
+            return;
+        }
         // 防重（2026-10-30 修复）：报价按编码；销售/调拨按编码+厂牌判重（此前按批次 id，
         // 改单回读行批次快照缺失时漏判，同一配件被重复加入明细）
         var isQuote = DocType == "报价";
-        var dup = Lines.FirstOrDefault(l => isQuote
-            ? l.Cp == part.Cp && l.Nno == part.Nno
-            : string.Equals(l.Cp.Trim(), part.Cp.Trim(), StringComparison.OrdinalIgnoreCase) &&
-              string.Equals(l.Nno.Trim(), part.Nno.Trim(), StringComparison.OrdinalIgnoreCase));
+        bool DupOf(SaleLineRow l) =>
+            isQuote
+                ? l.Cp == part.Cp && l.Nno == part.Nno
+                : string.Equals(l.Cp.Trim(), part.Cp.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                  string.Equals(l.Nno.Trim(), part.Nno.Trim(), StringComparison.OrdinalIgnoreCase);
+        var dup = Lines.FirstOrDefault(DupOf);
         if (dup is not null)
         {
             // 已存在 → 弹窗确认后进入修改（2026-10-30 需求：提示当前配件已存在，是否修改）
@@ -504,31 +513,48 @@ public partial class SaleViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // 最近进价点查（2026-11-04 需求）：列表默认不回填该列（省远程往返），弹窗前单件补取，供低于进价检测
-        try { await Db.Parts.FillLastIprjAsync(new[] { part }, Dept); } catch { /* 回填失败不阻断开单 */ }
-
-        var dialog = new Views.SaleLineEditDialog(part, Dept, customerName: Gname?.Trim());
-        if (dialog.ShowDialog() != true) return;
-
-        var row = new SaleLineRow
+        try
         {
-            Kcid = part.Id,
-            Cp = part.Cp,
-            Nno = part.Nno,
-            Na1 = part.Na1,
-            Unit = part.Unit,
-            Posi = part.Posi,
-            BatchStock = part.Kcamount,
-            Oprb = part.Oprb,
-            Price = dialog.Price,
-            Qty = dialog.Qty,
-            Ty = dialog.LineTy,
-            Memo = dialog.LineMemo,
-        };
-        row.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(SaleLineRow.Amount)) RecalcTotal(); };
-        Lines.Add(row);
-        RecalcTotal();
-        Message = "";
+            _addingLine = true;
+            // 最近进价点查（2026-11-04 需求）：列表默认不回填该列（省远程往返），弹窗前单件补取，供低于进价检测
+            try { await Db.Parts.FillLastIprjAsync(new[] { part }, Dept); } catch { /* 回填失败不阻断开单 */ }
+
+            var dialog = new Views.SaleLineEditDialog(part, Dept, customerName: Gname?.Trim());
+            if (dialog.ShowDialog() != true) return;
+
+            // 弹窗确认后最终复检（生产缺陷修复 2026-11-29）：ShowDialog/MessageBox 嵌套消息泵期间
+            // 其他入口可能已把同配件加入明细，加行前必须再判一次，否则防重形同虚设
+            if (Lines.Any(DupOf))
+            {
+                MessageBox.Show($"当前配件 {part.Nno.Trim()} 已存在（重复添加被拦截），本次未加入明细", DocType + "管理",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var row = new SaleLineRow
+            {
+                Kcid = part.Id,
+                Cp = part.Cp,
+                Nno = part.Nno,
+                Na1 = part.Na1,
+                Unit = part.Unit,
+                Posi = part.Posi,
+                BatchStock = part.Kcamount,
+                Oprb = part.Oprb,
+                Price = dialog.Price,
+                Qty = dialog.Qty,
+                Ty = dialog.LineTy,
+                Memo = dialog.LineMemo,
+            };
+            row.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(SaleLineRow.Amount)) RecalcTotal(); };
+            Lines.Add(row);
+            RecalcTotal();
+            Message = "";
+        }
+        finally
+        {
+            _addingLine = false;
+        }
     }
 
     /// <summary>双击/回车明细行 → 再次弹窗修改车型/数量/单价/备注。</summary>
