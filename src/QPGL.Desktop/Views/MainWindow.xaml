@@ -27,6 +27,8 @@
                     <Button Content="查询" Padding="10,3" Click="BtnVinQuickQuery_Click"/>
                 </StackPanel>
                 <Menu Background="White" Padding="4,2" FontSize="13">
+                <MenuItem Header="工作台" Command="{Binding OpenDesktopCommand}"
+                          ToolTip="桌面导航页（关掉后从这里重新打开）"/>
                 <MenuItem Header="属性定义(A)">
                     <MenuItem Header="零件属性定义" Command="{Binding OpenAttrBasicCommand}" CommandParameter="A1" ToolTip="A1（fr_prnoty：tbprnoty CRUD+通用码/套件码/税号批改/最低售价/传递到库存）"/>
                     <MenuItem Header="零件代码定义" Command="{Binding OpenAttrBasicCommand}" CommandParameter="A2" ToolTip="A2（fr_prname：tbname0 拼音码 CRUD+up_name0 提取）"/>

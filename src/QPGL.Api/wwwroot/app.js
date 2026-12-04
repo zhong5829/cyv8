@@ -404,7 +404,6 @@ function openPartDialog(part, editIndex = -1) {
   $('dlgPname').textContent = part.na1 || '';
   $('dlgPosi').textContent = `${part.posi || '-'} / ${part.depotno || '-'}`;
   $('dlgStock').textContent = `${fmtQty(part.kcamount ?? 0)} ${part.unit || ''}`.trim();
-  $('dlgMemo').value = editing ? (editing.remark || '') : '';
   $('dlgCartype').value = editing ? (editing.ty || '') : (part.ty || '');
   $('dlgAmount').value = editing ? editing.qty : '1';
   // 记录「进入编辑前的原值」：数量输入出现小数/非法内容时整体回退到此处，而非只吞字符
@@ -712,7 +711,9 @@ function addDetailFromDialog() {
     price: price,
     subTotal: Math.round(price * qty * 100) / 100,
     ty: $('dlgCartype').value.trim(),
-    remark: $('dlgMemo').value.trim(),
+    // 编辑窗已移除备注输入：编辑时保留该行原有备注，新增为空
+    remark: (dlgState.editIndex >= 0 && state.details[dlgState.editIndex])
+      ? (state.details[dlgState.editIndex].remark || '') : '',
   };
 
   if (dlgState.editIndex >= 0 && state.details[dlgState.editIndex]) {

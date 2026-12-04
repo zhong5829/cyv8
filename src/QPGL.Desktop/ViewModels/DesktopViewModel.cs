@@ -9,10 +9,32 @@ using QPGL.Desktop.Services;
 
 namespace QPGL.Desktop.ViewModels;
 
-/// <summary>工作台（qp11 DesktopControl 风格）。KPI 数据二期接报表 API。</summary>
-public partial class DesktopViewModel : ObservableObject
+/// <summary>工作台（qp11 DesktopControl 风格）。KPI 数据暂留占位，后续接报表 API。</summary>
+public partial class DesktopViewModel : ObservableObject, IDisposable
 {
+    // 快捷按钮直接复用主窗体命令（权限守卫/去重开标签均已在 MainViewModel 内实现）
+    public IRelayCommand OpenInStockCommand { get; }
+    public IRelayCommand OpenOrderInCommand { get; }
+    public IRelayCommand OpenStockQueryCommand { get; }
+    public IRelayCommand OpenStocktakeCommand { get; }
+    public IRelayCommand OpenPriceAdjustCommand { get; }
+    public IRelayCommand OpenPurchaseReturnCommand { get; }
+    public IRelayCommand OpenSaleCommand { get; }
+    public IRelayCommand OpenSaleReturnCommand { get; }
+    public IRelayCommand OpenPresaleCommand { get; }
+    public IRelayCommand OpenTransferCommand { get; }
+    public IRelayCommand OpenQuoteCommand { get; }
+    public IRelayCommand OpenOutDocQueryCommand { get; }
+    public IRelayCommand OpenUniversalQueryCommand { get; }
+    public IRelayCommand OpenXlskReceiptCommand { get; }
+    public IRelayCommand OpenXlskPaymentCommand { get; }
+    public IRelayCommand OpenYsyfCommand { get; }
+    public IRelayCommand OpenLszCommand { get; }
     public IRelayCommand OpenPartnersCommand { get; }
+    public IRelayCommand OpenSuppliersCommand { get; }
+    public IRelayCommand OpenAttrBasicCommand { get; }
+    public IRelayCommand OpenDocNoPrefixCommand { get; }
+    /// <summary>暂无页面的入口（如存货龄查询 E.C），点击提示按分期计划交付。</summary>
     public IRelayCommand NotImplementedCommand { get; }
 
     // ========== Web 端服务（进程内托管 QPGL.Api，仅系统管理员可见） ==========
@@ -33,10 +55,33 @@ public partial class DesktopViewModel : ObservableObject
 
     public DesktopViewModel(MainViewModel main)
     {
+        OpenInStockCommand = main.OpenInStockCommand;
+        OpenOrderInCommand = main.OpenOrderInCommand;
+        OpenStockQueryCommand = main.OpenStockQueryCommand;
+        OpenStocktakeCommand = main.OpenStocktakeCommand;
+        OpenPriceAdjustCommand = main.OpenPriceAdjustCommand;
+        OpenPurchaseReturnCommand = main.OpenPurchaseReturnCommand;
+        OpenSaleCommand = main.OpenSaleCommand;
+        OpenSaleReturnCommand = main.OpenSaleReturnCommand;
+        OpenPresaleCommand = main.OpenPresaleCommand;
+        OpenTransferCommand = main.OpenTransferCommand;
+        OpenQuoteCommand = main.OpenQuoteCommand;
+        OpenOutDocQueryCommand = main.OpenOutDocQueryCommand;
+        OpenUniversalQueryCommand = main.OpenUniversalQueryCommand;
+        OpenXlskReceiptCommand = main.OpenXlskReceiptCommand;
+        OpenXlskPaymentCommand = main.OpenXlskPaymentCommand;
+        OpenYsyfCommand = main.OpenYsyfCommand;
+        OpenLszCommand = main.OpenLszCommand;
         OpenPartnersCommand = main.OpenPartnersCommand;
+        OpenSuppliersCommand = main.OpenSuppliersCommand;
+        OpenAttrBasicCommand = main.OpenAttrBasicCommand;
+        OpenDocNoPrefixCommand = main.OpenDocNoPrefixCommand;
         NotImplementedCommand = main.NotImplementedCommand;
         WebToggleCommand = new AsyncRelayCommand(ToggleWebAsync, () => !WebBusy);
     }
+
+    /// <summary>关标签页时停掉 Web 计时器（否则页面关掉后仍每秒/十秒刷新后台单例）。</summary>
+    public void Dispose() => _webTimer?.Stop();
 
     private async Task ToggleWebAsync()
     {

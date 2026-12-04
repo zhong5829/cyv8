@@ -7,60 +7,92 @@
     <Grid Margin="8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="300"/>
-            <ColumnDefinition/>
+            <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- 左侧：快捷按钮分组（复刻 qp11 DesktopControl 布局） -->
-        <StackPanel>
-            <GroupBox Header="基础数据" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8">
-                <WrapPanel>
-                    <Button Content="客户资料" Width="120" Margin="4" Command="{Binding OpenPartnersCommand}"/>
-                    <Button Content="供应商资料" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                    <Button Content="配件资料" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                </WrapPanel>
-            </GroupBox>
-            <GroupBox Header="库存" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
-                <WrapPanel>
-                    <Button Content="散件入库" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                    <Button Content="库存查询" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                    <Button Content="库存修改" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                </WrapPanel>
-            </GroupBox>
-            <GroupBox Header="销售" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
-                <WrapPanel>
-                    <Button Content="销售开单" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                    <Button Content="销售退货" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                    <Button Content="收款结算" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                </WrapPanel>
-            </GroupBox>
-            <GroupBox Header="查询" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
-                <WrapPanel>
-                    <Button Content="客户资料查询" Width="120" Margin="4" Command="{Binding OpenPartnersCommand}"/>
-                    <Button Content="单据查询" Width="120" Margin="4" Command="{Binding NotImplementedCommand}"/>
-                </WrapPanel>
-            </GroupBox>
+        <!-- 左侧：快捷按钮分组（复刻原型 quick-groups：5 组 × 两列等分按钮） -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <GroupBox Header="库存管理" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8">
+                    <UniformGrid Columns="2">
+                        <Button Content="散件入库" Margin="2" Command="{Binding OpenInStockCommand}"/>
+                        <Button Content="订单入库" Margin="2" Command="{Binding OpenOrderInCommand}"/>
+                        <Button Content="库存修改" Margin="2" Command="{Binding OpenStockQueryCommand}"
+                                ToolTip="随库存查询页打开（右键行修改批次）"/>
+                        <Button Content="库存调价" Margin="2" Command="{Binding OpenPriceAdjustCommand}"/>
+                        <Button Content="库存盘点" Margin="2" Command="{Binding OpenStocktakeCommand}"/>
+                        <Button Content="入库退货" Margin="2" Command="{Binding OpenPurchaseReturnCommand}"/>
+                    </UniformGrid>
+                </GroupBox>
+                <GroupBox Header="销售出库" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
+                    <UniformGrid Columns="2">
+                        <Button Content="销售开单" Margin="2" Command="{Binding OpenSaleCommand}"/>
+                        <Button Content="销售查询" Margin="2" Command="{Binding OpenOutDocQueryCommand}"/>
+                        <Button Content="退货管理" Margin="2" Command="{Binding OpenSaleReturnCommand}"/>
+                        <Button Content="预售管理" Margin="2" Command="{Binding OpenPresaleCommand}"/>
+                        <Button Content="调拨管理" Margin="2" Command="{Binding OpenTransferCommand}"/>
+                        <Button Content="报价管理" Margin="2" Command="{Binding OpenQuoteCommand}"/>
+                    </UniformGrid>
+                </GroupBox>
+                <GroupBox Header="业务查询" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
+                    <UniformGrid Columns="2">
+                        <Button Content="库存查询" Margin="2" Command="{Binding OpenStockQueryCommand}"/>
+                        <Button Content="出库单查询" Margin="2" Command="{Binding OpenOutDocQueryCommand}"/>
+                        <Button Content="进出流水账" Margin="2" Command="{Binding OpenUniversalQueryCommand}"
+                                CommandParameter="EA"/>
+                        <Button Content="存货龄查询" Margin="2" Command="{Binding NotImplementedCommand}"
+                                ToolTip="E.C 按分期计划后续交付"/>
+                    </UniformGrid>
+                </GroupBox>
+                <GroupBox Header="出纳管理" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
+                    <UniformGrid Columns="2">
+                        <Button Content="收款" Margin="2" Command="{Binding OpenXlskReceiptCommand}"/>
+                        <Button Content="付款" Margin="2" Command="{Binding OpenXlskPaymentCommand}"/>
+                        <Button Content="应收应付" Margin="2" Command="{Binding OpenYsyfCommand}"/>
+                        <Button Content="收支流水账" Margin="2" Command="{Binding OpenLszCommand}"/>
+                    </UniformGrid>
+                </GroupBox>
+                <GroupBox Header="基础数据" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" Padding="8" Margin="0,8,0,0">
+                    <UniformGrid Columns="2">
+                        <Button Content="客户资料" Margin="2" Command="{Binding OpenPartnersCommand}"/>
+                        <Button Content="供应商管理" Margin="2" Command="{Binding OpenSuppliersCommand}"/>
+                        <Button Content="零件属性定义" Margin="2" Command="{Binding OpenAttrBasicCommand}"
+                                CommandParameter="A1"/>
+                        <Button Content="单号前缀设置" Margin="2" Command="{Binding OpenDocNoPrefixCommand}"/>
+                    </UniformGrid>
+                </GroupBox>
 
-            <!-- Web 端服务（销售开单/查询：进程内托管 QPGL.Api，仅系统管理员可见） -->
-            <GroupBox Header="Web 端服务（销售开单/查询）" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
-                      Padding="8" Margin="0,8,0,0"
-                      Visibility="{Binding IsWebPanelVisible, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <Button Content="{Binding WebToggleText}" Command="{Binding WebToggleCommand}"
-                            Width="120" Margin="4" HorizontalAlignment="Left"/>
-                    <TextBlock Margin="4,2,4,0">
-                        <Run Text="状态："/><Run Text="{Binding WebStatusText, Mode=OneWay}" FontWeight="Bold"/>
-                    </TextBlock>
-                    <TextBlock Margin="4,2,4,0" Text="{Binding WebUrlText}" Foreground="#1565c0"
-                               ToolTip="局域网内浏览器访问此地址"/>
-                    <TextBlock Margin="4,2,4,0" Text="{Binding WebUptimeText}"/>
-                    <TextBlock Margin="4,2,4,0" Text="{Binding WebOnlineText}"/>
-                </StackPanel>
-            </GroupBox>
-        </StackPanel>
+                <!-- Web 端服务（销售开单/查询：进程内托管 QPGL.Api，仅系统管理员可见） -->
+                <GroupBox Header="Web 端服务（销售开单/查询）" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                          Padding="8" Margin="0,8,0,0"
+                          Visibility="{Binding IsWebPanelVisible, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Button Content="{Binding WebToggleText}" Command="{Binding WebToggleCommand}"
+                                Width="120" Margin="4" HorizontalAlignment="Left"/>
+                        <TextBlock Margin="4,2,4,0">
+                            <Run Text="状态："/><Run Text="{Binding WebStatusText, Mode=OneWay}" FontWeight="Bold"/>
+                        </TextBlock>
+                        <TextBlock Margin="4,2,4,0" Text="{Binding WebUrlText}" Foreground="#1565c0"
+                                   ToolTip="局域网内浏览器访问此地址"/>
+                        <TextBlock Margin="4,2,4,0" Text="{Binding WebUptimeText}"/>
+                        <TextBlock Margin="4,2,4,0" Text="{Binding WebOnlineText}"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
 
-        <!-- 右侧：KPI 卡片区（今日销售/应收/库存预警，M1 占位，二期接报表 API） -->
-        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+        <!-- 右侧：KPI 卡片区（布局对齐原型 6 卡；数据暂为占位，待接报表 API） -->
+        <ScrollViewer Grid.Column="1" Margin="8,0,0,0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
             <UniformGrid Columns="3">
+                <Border Style="{StaticResource KpiCard}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="今日销售单据" FontSize="12" Foreground="#666"/>
+                        <TextBlock Text="—" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BrandBrush}"
+                                   FontFamily="{StaticResource NumFontFamily}"/>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource KpiCard}" Margin="0,0,8,0">
                     <StackPanel>
                         <TextBlock Text="今日销售额" FontSize="12" Foreground="#666"/>
@@ -68,27 +100,44 @@
                                    FontFamily="{StaticResource NumFontFamily}"/>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource KpiCard}">
+                    <StackPanel>
+                        <TextBlock Text="今日收款" FontSize="12" Foreground="#666"/>
+                        <TextBlock Text="—" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BrandBrush}"
+                                   FontFamily="{StaticResource NumFontFamily}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+            <UniformGrid Columns="3" Margin="0,8,0,0">
                 <Border Style="{StaticResource KpiCard}" Margin="0,0,8,0">
                     <StackPanel>
-                        <TextBlock Text="今日单据数" FontSize="12" Foreground="#666"/>
+                        <TextBlock Text="应收账款余额" FontSize="12" Foreground="#666"/>
                         <TextBlock Text="—" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BrandBrush}"
+                                   FontFamily="{StaticResource NumFontFamily}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource KpiCard}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="今日退货" FontSize="12" Foreground="#666"/>
+                        <TextBlock Text="—" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarnBrush}"
                                    FontFamily="{StaticResource NumFontFamily}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource KpiCard}">
                     <StackPanel>
-                        <TextBlock Text="库存预警(种)" FontSize="12" Foreground="#666"/>
+                        <TextBlock Text="库存预警配件(种)" FontSize="12" Foreground="#666"/>
                         <TextBlock Text="—" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarnBrush}"
                                    FontFamily="{StaticResource NumFontFamily}"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>
 
-            <GroupBox Header="今日配件销售排行" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+            <GroupBox Header="今日配件销售排行 TOP10" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
                       Padding="4" Margin="0,8,0,0" Height="320">
                 <TextBlock Text="统计报表接口二期交付（开发文档 §4.2）" Foreground="#999"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </GroupBox>
-        </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </UserControl>

@@ -78,17 +78,6 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="备注:   " VerticalAlignment="Center"/>
-                    <!-- 备注落库 tbsada.remark varchar(250)，按字节限制（125 个汉字） -->
-                    <TextBox x:Name="TxtMemo" Grid.Column="1" Margin="0,1"
-                             controls:ByteLengthLimit.MaxBytes="250"/>
-                </Grid>
-
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
                     <TextBlock Text="车型/图号: " VerticalAlignment="Center"/>
                     <!-- 车型落库 tbsada.ty char(14)，按字节限制（7 个汉字 / 14 个字母数字） -->
                     <TextBox x:Name="TxtTy" Grid.Column="1" Margin="0,1"

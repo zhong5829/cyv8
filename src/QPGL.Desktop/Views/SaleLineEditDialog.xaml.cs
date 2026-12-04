@@ -43,6 +43,7 @@ public partial class SaleLineEditDialog : Window
     public string LineTy { get; private set; } = "";
     public decimal Qty { get; private set; } = 1;
     public decimal Price { get; private set; }
+    /// <summary>行备注：编辑窗已移除备注输入，保留原值原样回传（新增行为空）。</summary>
     public string LineMemo { get; private set; } = "";
 
     public SaleLineEditDialog(PartItem part, string dept, decimal? initQty = null, decimal? initPrice = null, string? initMemo = null,
@@ -54,6 +55,7 @@ public partial class SaleLineEditDialog : Window
         _part = part;
         _dept = dept;
         _ignoreStockCheck = ignoreStockCheck;
+        LineMemo = initMemo ?? "";
 
         TxtPartNo.Text = part.Nno;
         TxtPartName.Text = part.Na1;
@@ -77,7 +79,6 @@ public partial class SaleLineEditDialog : Window
         _isEditLine = initPrice.HasValue;
         RbRetail.IsChecked = true;
         TxtPrice.Text = (initPrice ?? part.Oprc).ToString("N2");
-        TxtMemo.Text = initMemo ?? "";
 
         // 销售历史筛选默认匹配开单客户名称（2026-10-30 需求）：客户为空则筛选框为空；
         // 构造期设 Text 会触发 TextChanged，用 _filterReady 拦住防抖，初始加载直接按关键字查
@@ -315,7 +316,6 @@ public partial class SaleLineEditDialog : Window
         Qty = qty;
         Price = price;
         LineTy = TxtTy.Text.Trim();
-        LineMemo = TxtMemo.Text.Trim();
         DialogResult = true;
     }
 
