@@ -104,6 +104,17 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
     private string? _currentVin;
     private VinDecodeResult? _currentVehicleInfo;
 
+    // 车架号信息区文字刷（标签灰 / 值深色，冻结静态复用）
+    private static readonly System.Windows.Media.Brush InfoLabelBrush = CreateFrozenBrush(0x88, 0x88, 0x88);
+    private static readonly System.Windows.Media.Brush InfoValueBrush = CreateFrozenBrush(0x33, 0x33, 0x33);
+
+    private static System.Windows.Media.Brush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -403,7 +414,7 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private async Task QueryVinAsync()
+    private async Task QueryVinAsync(bool autoOpenPartList = false)
     {
         // 防重入（2026-11-10 修复）：回车路径已有 IsQuerying 检查，但「查询」按钮没有——
         // 两次查询并发交错时，品秀数据源的解码 mjsid 会互相覆盖，导致匹配出上一个车架号的数据
@@ -418,13 +429,13 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         }
 
         if (input.Length == 17)
-            await QueryByVinAsync(input.ToUpperInvariant());
+            await QueryByVinAsync(input.ToUpperInvariant(), autoOpenPartList);
         else
             await QueryByKeywordAsync(input);
     }
 
     /// <summary>VIN查询流程（17位VIN码）</summary>
-    private async Task QueryByVinAsync(string vin)
+    private async Task QueryByVinAsync(string vin, bool autoOpenPartList = false)
     {
         Messages.Add(new VinChatMessage { IsUser = true, Text = vin });
         VinInput = "";
@@ -516,9 +527,9 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             _currentVin = vin;
             _currentVehicleInfo = vehicleInfo;
 
-            // 2026-11-01 需求：VIN 查询成功后自动打开本次结果的配件适配列表
-            //（此前结果气泡只进会话视图，若窗口停留在旧列表则被遮挡，须手动返回再找消息）
-            if (allCategories.Count > 0)
+            // 2026-12-05 修正（取代 2026-11-01「查询成功即自动打开」口径）：VIN 窗口内手动发送车架号
+            // 只进会话气泡，点结果卡片「配件汇总」再进适配页；仅外部发送（QueryFromExternal）成功后自动直开
+            if (autoOpenPartList && allCategories.Count > 0)
             {
                 ShowPartListView(allCategories);
             }
@@ -806,7 +817,41 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         lstPartCategories.SelectedIndex = 0;
 
         txtPartListSummary.Text = $"共 {all.Count} 个配件，已匹配 {allMatched} 个本地库存";
+        UpdateVinInfoBar();
         partListPanel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>适配页顶部车架号信息区（2026-12-05 需求）：显示本次查询的 VIN 解码信息；
+    /// 编号搜索无车型上下文（_currentVehicleInfo=null）时整区隐藏。</summary>
+    private void UpdateVinInfoBar()
+    {
+        var vi = _currentVehicleInfo;
+        if (vi == null)
+        {
+            vinInfoBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        vinInfoBar.Visibility = Visibility.Visible;
+
+        var tb = TxtVinInfo;
+        tb.Inlines.Clear();
+
+        // 车架号打头（加粗主色），其后 品牌/车系、车型、年款、排量、发动机（空值字段跳过）
+        tb.Inlines.Add(new System.Windows.Documents.Run("  车架号：") { Foreground = InfoLabelBrush });
+        tb.Inlines.Add(new System.Windows.Documents.Run(vi.Vin) { Foreground = InfoValueBrush, FontWeight = FontWeights.Bold });
+        AddVinInfoField(tb, "品牌/车系：", string.Join(" ", new[] { vi.Brand, vi.Series }.Where(s => !string.IsNullOrWhiteSpace(s))));
+        AddVinInfoField(tb, "车型：", vi.Models);
+        AddVinInfoField(tb, "年款：", vi.YearRange);
+        AddVinInfoField(tb, "排量：", vi.DisplacementWithT);
+        AddVinInfoField(tb, "发动机：", vi.EngineModel);
+        AddVinInfoField(tb, "底盘号：", vi.ChassisCode4);
+    }
+
+    private void AddVinInfoField(System.Windows.Controls.TextBlock tb, string label, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        tb.Inlines.Add(new System.Windows.Documents.Run("　" + label) { Foreground = InfoLabelBrush });
+        tb.Inlines.Add(new System.Windows.Documents.Run(value) { Foreground = InfoValueBrush });
     }
 
     private void BackToChatView()
@@ -843,12 +888,12 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
     public async Task QueryFromExternal(string vin)
     {
-        // 2026-11-01 需求：窗口正停留在旧配件列表时，新查询先切回会话视图（成功后自动直开新结果列表，见 QueryByVinAsync）
+        // 2026-11-01 需求：窗口正停留在旧配件列表时，新查询先切回会话视图（外部发送成功后自动直开新结果列表）
         BackToChatView();
         VinInput = vin;
         Activate();
         txtVinInput.Focus();
-        await QueryVinAsync();
+        await QueryVinAsync(autoOpenPartList: true);
     }
 
     private void BtnClose_Click(object sender, RoutedEventArgs e)

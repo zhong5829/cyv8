@@ -160,10 +160,8 @@ public sealed class StockEditViewModel : INotifyPropertyChanged
                 Note = Changed(Note, _orig.Note) ? Note : null,
             };
             StockEditPermissions.Validate(AppSession.Permission, command);
-            var result = await Db.StockEdit.UpdateAsync(command, AppSession.DeptNo);
-            MessageBox.Show(
-                $"修改成功{(result.HasChangelog ? $"（{result.ChangeNote}，已记修改流水）" : "")}",
-                "库存修改", MessageBoxButton.OK, MessageBoxImage.Information);
+            await Db.StockEdit.UpdateAsync(command, AppSession.DeptNo);
+            // 2026-12-05 用户需求：保存成功不再弹「修改成功」提示，直接关窗（失败仍在窗内 Message 显示原因）
             OnSaved?.Invoke();
         }
         catch (Exception ex)

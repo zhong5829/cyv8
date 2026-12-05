@@ -68,12 +68,12 @@
                                             <Run Text="{Binding TenantCategoryName, Mode=OneWay}"/>
                                         </TextBlock>
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <TextBlock Text="¥" FontSize="12" Foreground="#E53935" VerticalAlignment="Center"/>
+                                            <TextBlock Text="¥" FontSize="12" Foreground="#4CAF50" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Price, Mode=OneWay, StringFormat='{}{0:F0}'}"
-                                                       FontSize="13" FontWeight="Bold" Foreground="#E53935" VerticalAlignment="Center"/>
-                                            <TextBlock Text="  库存:" FontSize="11" Foreground="#888" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                            <TextBlock Text="{Binding StockAmount, Mode=OneWay}" FontSize="11" FontWeight="Bold"
-                                                       Foreground="#4CAF50" VerticalAlignment="Center"/>
+                                                       FontSize="13" FontWeight="Bold" Foreground="#4CAF50" VerticalAlignment="Center"/>
+                                            <TextBlock Text="  库存:" FontSize="13" Foreground="#888" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            <TextBlock Text="{Binding StockAmount, Mode=OneWay}" FontSize="14" FontWeight="Bold"
+                                                       Foreground="#E53935" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </StackPanel>
 

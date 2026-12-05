@@ -430,6 +430,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -454,8 +455,14 @@
                 </Grid>
             </Border>
 
+            <!-- 车架号信息区（2026-12-05 需求）：VIN 查询结果显示解码信息，编号搜索无车型上下文时隐藏 -->
+            <Border Grid.Row="1" x:Name="vinInfoBar" Background="#F0F7FF" Padding="12,7"
+                    BorderBrush="#E0E0E0" BorderThickness="0,0,0,1" Visibility="Collapsed">
+                <TextBlock x:Name="TxtVinInfo" FontSize="12" TextWrapping="Wrap" LineHeight="20"/>
+            </Border>
+
             <!-- 统计信息 -->
-            <Border Grid.Row="1" Background="White" Padding="12,8" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
+            <Border Grid.Row="2" Background="White" Padding="12,8" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock FontSize="14" FontWeight="Bold" Foreground="#2196F3" VerticalAlignment="Center" Text="配件适配列表"/>
                     <TextBlock x:Name="txtPartListSummary" FontSize="12" Foreground="#888" Margin="16,0,0,0" VerticalAlignment="Center"/>
@@ -463,7 +470,7 @@
             </Border>
 
             <!-- 左侧分类导航 + 右侧配件列表 -->
-            <Grid Grid.Row="2">
+            <Grid Grid.Row="3">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="140"/>
                     <ColumnDefinition Width="*"/>
@@ -548,12 +555,12 @@
                                                 <TextBlock FontSize="10" Foreground="#455A64" TextWrapping="Wrap" Text=""/>
                                             </Border>
                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                <TextBlock Text="¥" FontSize="11" Foreground="#E53935" VerticalAlignment="Center"/>
+                                                <TextBlock Text="¥" FontSize="11" Foreground="#4CAF50" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding Price, Mode=OneWay, StringFormat='{}{0:F0}'}"
-                                                           FontSize="12" FontWeight="Bold" Foreground="#E53935" VerticalAlignment="Center"/>
-                                                <TextBlock Text="  库存:" FontSize="10" Foreground="#888" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                                                <TextBlock Text="{Binding StockAmount, Mode=OneWay}" FontSize="10" FontWeight="Bold"
-                                                           Foreground="#4CAF50" VerticalAlignment="Center"/>
+                                                           FontSize="12" FontWeight="Bold" Foreground="#4CAF50" VerticalAlignment="Center"/>
+                                                <TextBlock Text="  库存:" FontSize="12" Foreground="#888" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                <TextBlock Text="{Binding StockAmount, Mode=OneWay}" FontSize="13" FontWeight="Bold"
+                                                           Foreground="#E53935" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </StackPanel>
 
