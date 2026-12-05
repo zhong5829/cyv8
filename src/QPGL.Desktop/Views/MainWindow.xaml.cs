@@ -282,7 +282,7 @@ public partial class MainWindow : Window
         return _vm.Tabs.Select(t => t.Content).OfType<SaleControl>().FirstOrDefault();
     }
 
-    /// <summary>启动静默检查更新：有新版本才提示，网络失败不打扰。</summary>
+    /// <summary>启动静默检查更新：有新版本才提示，网络失败不打扰；确认后打开在线更新管理窗。</summary>
     private async Task StartupUpdateCheckAsync()
     {
         if (!UpdateService.Options.AutoCheck) return;
@@ -295,7 +295,7 @@ public partial class MainWindow : Window
                 "升级将退出程序并自动运行安装包，数据库连接与打印配置会保留。",
                 "在线更新", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (r == MessageBoxResult.Yes)
-                new UpdateWindow(info) { Owner = this }.ShowDialog();
+                new UpdateManageWindow(info) { Owner = this }.ShowDialog();
         }
         catch
         {
@@ -303,38 +303,9 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>帮助(H) → 检查更新（手动触发，失败给出原因）。</summary>
-    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    /// <summary>帮助(H) → 在线更新：打开管理窗（窗内自动检查，失败原因在窗内显示）。</summary>
+    private void OpenUpdate_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            Mouse.OverrideCursor = Cursors.Wait;
-            var info = await UpdateService.CheckLatestAsync();
-            if (info == null)
-            {
-                MessageBox.Show(this,
-                    UpdateService.LastError is null
-                        ? $"当前已是最新版本（v{UpdateService.CurrentVersion.ToString(3)}）。"
-                        : $"检查更新失败：{UpdateService.LastError}",
-                    "检查更新", MessageBoxButton.OK,
-                    UpdateService.LastError is null ? MessageBoxImage.Information : MessageBoxImage.Warning);
-                return;
-            }
-            var r = MessageBox.Show(this,
-                $"发现新版本 {info.Tag}（当前 v{UpdateService.CurrentVersion.ToString(3)}），是否下载并升级？\n" +
-                "升级将退出程序并自动运行安装包，数据库连接与打印配置会保留。",
-                "在线更新", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (r == MessageBoxResult.Yes)
-                new UpdateWindow(info) { Owner = this }.ShowDialog();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, $"检查更新失败：{ex.Message}", "检查更新",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
-        }
+        new UpdateManageWindow { Owner = this }.ShowDialog();
     }
 }

@@ -342,7 +342,7 @@ function renderParts(parts) {
       <td style="text-align:right">${fmt(p.oprc)}</td>
       <td style="text-align:right">${fmt(p.oprb)}</td>
       <td>${escHtml(p.posi)}</td>
-      <td>${escHtml(p.depotno)}</td>
+      <td class="cell-note" title="${escHtml(p.note || '')}">${escHtml(p.note || '')}</td>
       <td class="col-iprj" style="text-align:right">${fmt(p.iprj)}</td>
     </tr>`;
   }).join('');

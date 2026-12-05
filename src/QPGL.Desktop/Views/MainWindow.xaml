@@ -154,7 +154,7 @@
                     <MenuItem Header="退出登录" Command="{Binding ExitCommand}"/>
                 </MenuItem>
                 <MenuItem Header="帮助(H)">
-                    <MenuItem Header="检查更新" Click="CheckUpdate_Click" ToolTip="从 GitHub Releases（国内代理加速）检查并升级到最新版本"/>
+                    <MenuItem Header="在线更新" Click="OpenUpdate_Click" ToolTip="检查并升级到最新版本；管理代理更新源（添加/测速/设默认）"/>
                 </MenuItem>
                 </Menu>
             </DockPanel>

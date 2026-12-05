@@ -190,7 +190,8 @@ public sealed class PartRepository(SqlConnectionFactory factory) : IPartReposito
         if (tyKw.Length > 0)
         {
             // 车型框：车型/名称/备注包含 + tbty0 车型拼音码（2026-10-30 需求：旧系统车型不支持拼音码检索；
-            // 2026-10-30 补充：车型框同时查备注——用户习惯把车型写在备注里，中文关键词直接命中备注）
+            // 2026-10-30 补充：车型框同时查备注——用户习惯把车型写在备注里，中文关键词直接命中备注。
+            // 2026-12-05 用户确认：Web 端同样需要车型查备注，两端共用本逻辑）
             conditions.Add("""
                 (t.ty LIKE '%' + @ty + '%'
                  OR t.na1 LIKE '%' + @ty + '%'

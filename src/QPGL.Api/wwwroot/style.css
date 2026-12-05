@@ -72,7 +72,7 @@ body {
 .data-table th:last-child,
 .data-table td:last-child { border-right: none; }
 
-/* 配件列表特殊样式（列序见 app.js renderParts：1编号 2内部编号 3名称 4车型 5库存 6零售价 7批发价 8货位 9仓库） */
+/* 配件列表特殊样式（列序见 app.js renderParts：1编号 2内部编号 3名称 4车型 5库存 6零售价 7批发价 8货位 9备注） */
 /* 库存/零售价/批发价：表头与数值同向右对齐（只设 td 会导致表头在左、数字在右，看起来没对齐） */
 .card-parts .data-table th:nth-child(5),
 .card-parts .data-table th:nth-child(6),
@@ -86,9 +86,14 @@ body {
 
 /* 进价列：仅手机卡片使用（进价口径=含税进价 iprj），桌面端表格隐藏（2026-11-16 需求） */
 .card-parts .col-iprj { display: none; }
-/* 第 10 列（col-iprj）隐藏后，桌面端可视末列为第 9 列仓库，边框规则对齐 */
+/* 第 10 列（col-iprj）隐藏后，桌面端可视末列为第 9 列备注，边框规则对齐 */
 .card-parts .data-table th:nth-child(9),
 .card-parts .data-table td:nth-child(9) { border-right: none; }
+
+/* 备注列：超宽截断显示，悬停 title 气泡显示全文（与桌面端 ToolTip 一致，2026-12-05 需求） */
+.card-parts .data-table td.cell-note {
+  max-width: 130px; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* 单据查询表格（列序见 app.js renderBills：1单号 2日期 3客户 4操作员 5行数 6数量 7折后总额 8实收 9状态） */
 #billTable th:nth-child(5) { text-align: center; } /* 行数 */
@@ -438,26 +443,34 @@ body {
   .data-table tr > td[colspan]::before { content: none; }
 
   /* 字段名（行上没有 data-label，标签统一写在 CSS 里；列序见 app.js renderParts：
-     1编号 2内部编号 3名称 4车型 5库存 6零售价 7批发价 8货位 9仓库 10进价col-iprj） */
+     1编号 2内部编号 3名称 4车型 5库存 6零售价 7批发价 8货位 9备注 10进价col-iprj） */
   #partsTable td:nth-child(2)::before { content: "编码"; }
   #partsTable td:nth-child(3)::before { content: "名称"; }
   #partsTable td:nth-child(4)::before { content: "车型"; }
   #partsTable td:nth-child(5)::before { content: "库存"; }
   #partsTable td:nth-child(6)::before { content: "售价"; }
   #partsTable td.col-iprj::before { content: "进价"; }
+  #partsTable td:nth-child(9)::before { content: "备注"; }
 
   /* 配件卡片（2026-11-16 需求）：一行两个字段 —— 编码|名称、车型|库存、进价|售价；
-     编号/批发价/货位/仓库在手机卡片上不显示（电脑表格仍保留）。
-     DOM 中售价(6)在进价(10)之前，用 order 调成「进价|售价」 */
+     编号/批发价/货位在手机卡片上不显示（电脑表格仍保留，2026-12-05 仓库列改备注）；
+     备注单独占一整行置于卡片末尾（2026-12-05 需求），取消桌面端的 130px 截断完整显示。
+     DOM 中售价(6)在进价(10)之前，用 order 调成「进价|售价」；备注(9) order:3 排最后 */
   #partsTable tbody tr {
     display: grid; grid-template-columns: 1fr 1fr;
     gap: 2px 12px; padding: 7px 10px;
   }
   #partsTable td { padding: 1px 0; gap: 6px; }
   #partsTable td:nth-child(1), #partsTable td:nth-child(7),
-  #partsTable td:nth-child(8), #partsTable td:nth-child(9) { display: none; }
+  #partsTable td:nth-child(8) { display: none; }
   #partsTable td.col-iprj { display: flex; order: 1; color: #333; }
   #partsTable td:nth-child(6) { order: 2; color: #333; }
+  #partsTable td:nth-child(9) {
+    display: flex; order: 3; grid-column: 1 / -1;
+    justify-content: flex-start; align-items: baseline;
+    max-width: none; overflow: visible; text-overflow: clip; white-space: normal;
+    word-break: break-all; text-align: left; padding-top: 3px;
+  }
   /* 无库存卡片：整卡标红（含字段名，否则会继承 td::before 的灰色） */
   #partsTable tbody tr.row-nostock td::before { color: #c62828; }
 

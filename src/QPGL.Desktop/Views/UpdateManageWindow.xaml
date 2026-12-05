@@ -1,0 +1,132 @@
+<Window x:Class="QPGL.Desktop.Views.UpdateManageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="在线更新" Width="700" Height="600"
+        MinWidth="640" MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBackBrush}">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ===== 版本区 ===== -->
+        <Border Grid.Row="0" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="14,10">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <TextBlock Text="当前版本 " FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtCurrent" FontSize="14" FontWeight="Bold" Margin="0,0,24,0"
+                                   VerticalAlignment="Center" FontFamily="{StaticResource NumFontFamily}"/>
+                        <TextBlock Text="最新版本 " FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtLatest" Text="（未检查）" FontSize="14" FontWeight="Bold"
+                                   VerticalAlignment="Center" FontFamily="{StaticResource NumFontFamily}"/>
+                    </StackPanel>
+                    <Button x:Name="BtnCheck" Content="检查更新" DockPanel.Dock="Right"
+                            HorizontalAlignment="Right" Padding="18,5" Click="BtnCheck_Click"
+                            Style="{StaticResource PrimaryButtonStyle}"/>
+                </DockPanel>
+                <TextBlock Text="更新说明：" Margin="0,10,0,3" FontSize="12" Foreground="#666"/>
+                <TextBox x:Name="TxtNotes" IsReadOnly="True" TextWrapping="Wrap" FontSize="12"
+                         AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="0" MaxHeight="110"
+                         BorderThickness="0" Background="Transparent"
+                         Text="检查更新后显示 Release 说明。"/>
+            </StackPanel>
+        </Border>
+
+        <!-- ===== 代理源区 ===== -->
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                    <TextBlock Text="更新源（★ = 下载默认源；前缀留空 = 直连 GitHub）" FontSize="13"
+                               VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                        <Button Content="添加源" Click="BtnAdd_Click" Padding="12,4"/>
+                        <Button Content="删除" Click="BtnDelete_Click" Padding="12,4" Margin="6,0,0,0"/>
+                        <Button Content="测速所选" Click="BtnProbeSelected_Click" Padding="12,4" Margin="6,0,0,0"/>
+                        <Button x:Name="BtnProbeAll" Content="全部测速" Click="BtnProbeAll_Click" Padding="12,4" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+                <DataGrid Grid.Row="1" x:Name="GridSources" IsReadOnly="False" SelectionMode="Extended"
+                          MinHeight="150" MaxHeight="220" VirtualizingPanel.VirtualizationMode="Recycling"
+                          CellEditEnding="GridSources_CellEditEnding">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="★" Width="44">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Click="BtnStar_Click" Cursor="Hand" ToolTip="点击设为默认下载源"
+                                            Background="Transparent" BorderThickness="0" FontSize="16" FontWeight="Bold">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Foreground" Value="#B8BEC6"/>
+                                                <Setter Property="Content" Value="☆"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPreferred}" Value="True">
+                                                        <Setter Property="Foreground" Value="#F5A623"/>
+                                                        <Setter Property="Content" Value="★"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="启用" Width="52">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              IsChecked="{Binding Enabled}" Checked="ChkEnabled_Changed" Unchecked="ChkEnabled_Changed"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="名称" Width="120" Binding="{Binding Name}"/>
+                        <DataGridTextColumn Header="代理前缀" Width="*" Binding="{Binding Prefix}"/>
+                        <DataGridTextColumn Header="延迟" Width="80" IsReadOnly="True"
+                                            Binding="{Binding LatencyText}" ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="状态" Width="150" IsReadOnly="True" Binding="{Binding StatusText}"/>
+                    </DataGrid.Columns>
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPreferred}" Value="True">
+                                    <Setter Property="Background" Value="#FFF6DC"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- ===== 下载区 ===== -->
+        <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource PanelBorderBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="14,10">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock x:Name="TxtStatus" Text="准备就绪。" FontSize="12" Foreground="#666"
+                               VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                        <Button x:Name="BtnDownload" Content="下载并安装" Padding="18,5"
+                                Style="{StaticResource PrimaryButtonStyle}" IsEnabled="False" Click="BtnDownload_Click"/>
+                        <Button x:Name="BtnCancelDl" Content="取消下载" Padding="14,5" Margin="8,0,0,0"
+                                IsEnabled="False" Click="BtnCancelDl_Click"/>
+                    </StackPanel>
+                </DockPanel>
+                <ProgressBar x:Name="Progress" Height="16" Margin="0,10,0,0" Minimum="0" Maximum="100"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
