@@ -437,68 +437,130 @@ function closePartDialog() {
   dlgState.editIndex = -1;
 }
 
+// ---------- 历史加载性能与缓存（2026-12-07 销售历史加载延迟优化） ----------
+// 会话内历史缓存：key = api|nno|keyword → rows。打开弹窗先秒显缓存（后台重查覆盖），
+// 对齐桌面端弱网缓存先例（历史区=缓存秒显+后台刷新，2026-11-04）。
+const histCache = new Map();
+const HIST_CACHE_MAX = 60;                                  // 容量上限，超出丢弃最早条目
+const histPerf = window.__histPerf = window.__histPerf || []; // 性能日志留存：控制台直接看，window.__histPerf 可导出
+function histCacheKey(api, nno, keyword) { return `${api}|${nno}|${keyword || ''}`; }
+function histCachePut(key, rows) {
+  if (histCache.size >= HIST_CACHE_MAX) histCache.delete(histCache.keys().next().value);
+  histCache.set(key, rows);
+}
+function histLog(api, nno, keyword, cacheHit, fetchMs, parseMs, renderMs, rows) {
+  histPerf.push({ api, nno, keyword, cacheHit, fetchMs, parseMs, renderMs, rows, at: new Date().toISOString() });
+  if (histPerf.length > 300) histPerf.shift();
+  console.log(`[HistPerf] ${api} nno=${nno} kw="${keyword}" ${cacheHit ? 'CACHE-HIT' : 'MISS'} fetch=${fetchMs}ms parse=${parseMs}ms render=${renderMs}ms rows=${rows}`);
+}
+
 // ---- 销售历史（对齐桌面端 LoadHistoryAsync：筛选防抖 300ms；新开行自动带出筛选结果第一条最近成交价）----
-async function loadSellHistory(keyword) {
+function renderSellHistoryRows(tbody, rows) {
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-hint-sm">暂无销售记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(h => `
+    <tr class="${h.qty < 0 ? 'row-neg' : ''}" ondblclick="openSaleDocLines('${escAttr(h.paper)}', '${escAttr(h.type)}', '${escAttr(h.gname)}', '${escAttr(h.outDate)}')">
+      <td>${escHtml(h.paper)}</td>
+      <td>${formatDate(h.outDate)}</td>
+      <td>${escHtml(h.gname)}</td>
+      <td class="ctr">${escHtml(h.depotno)}</td>
+      <td style="text-align:right">${fmtQty(h.qty)}</td>
+      <td style="text-align:right">${fmt(h.price)}</td>
+    </tr>`).join('');
+  // 筛选后自动匹配最近价格填充单价框（2026-10-31 需求；2026-11-04 修复：编辑已有行不回填）
+  if (dlgState.editIndex < 0) {
+    $('dlgPrice').value = rows[0].price;
+    updateDlgAmount();
+  }
+}
+
+async function loadSellHistory(keyword, opts = {}) {
   const p = dlgState.part;
   if (!p) return;
   const tbody = $('sellHistoryBody');
+  const nno = p.nno;
+  const key = histCacheKey('sale', nno, keyword);
+  const t0 = performance.now();
+
+  // 缓存命中：先秒显，随后后台重查覆盖（后台路径 opts.background 不再进缓存渲染分支，防递归）
+  const cached = histCache.get(key);
+  if (cached && !opts.background) {
+    renderSellHistoryRows(tbody, cached);
+    histLog('sale', nno, keyword, true, 0, 0, performance.now() - t0, cached.length);
+    loadSellHistory(keyword, { background: true });
+    return;
+  }
+
+  // 非后台路径：占位提示（同时修复上一配件的历史行残留显示问题）
+  if (!opts.background) tbody.innerHTML = '<tr><td colspan="6" class="empty-hint-sm">加载中...</td></tr>';
+
   try {
     const params = new URLSearchParams({ top: '0' });
     if (keyword) params.set('keyword', keyword);
-    const res = await authFetch(API(`/parts/${encodeURIComponent(p.nno)}/sale-history?${params}`));
-    const list = await readApi(res);
-    const rows = list || [];
-
-    if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-hint-sm">暂无销售记录</td></tr>';
-      return;
-    }
-    tbody.innerHTML = rows.map(h => `
-      <tr class="${h.qty < 0 ? 'row-neg' : ''}" ondblclick="openSaleDocLines('${escAttr(h.paper)}', '${escAttr(h.type)}', '${escAttr(h.gname)}', '${escAttr(h.outDate)}')">
-        <td>${escHtml(h.paper)}</td>
-        <td>${formatDate(h.outDate)}</td>
-        <td>${escHtml(h.gname)}</td>
-        <td class="ctr">${escHtml(h.depotno)}</td>
-        <td style="text-align:right">${fmtQty(h.qty)}</td>
-        <td style="text-align:right">${fmt(h.price)}</td>
-      </tr>`).join('');
-
-    // 筛选后自动匹配最近价格填充单价框（2026-10-31 需求；2026-11-04 修复：编辑已有行不回填）
-    if (rows.length > 0 && dlgState.editIndex < 0) {
-      $('dlgPrice').value = rows[0].price;
-      updateDlgAmount();
-    }
+    const res = await authFetch(API(`/parts/${encodeURIComponent(nno)}/sale-history?${params}`));
+    const t1 = performance.now();
+    const rows = (await readApi(res)) || [];
+    const t2 = performance.now();
+    histCachePut(key, rows);
+    // 过期响应守卫：弹窗已切换配件/筛选词已变时丢弃本次渲染（数据已入缓存，切回时秒显）
+    if (dlgState.part?.nno !== nno || ($('dlgSellFilter').value || '').trim() !== (keyword || '')) return;
+    renderSellHistoryRows(tbody, rows);
+    histLog('sale', nno, keyword, false, t1 - t0, t2 - t1, performance.now() - t2, rows.length);
   } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-hint-sm">加载失败</td></tr>`;
+    if (dlgState.part?.nno === nno) tbody.innerHTML = `<tr><td colspan="6" class="empty-hint-sm">加载失败</td></tr>`;
   }
 }
 
 // ---- 进货历史（对齐桌面端 LoadPurchaseHistoryAsync）----
-async function loadPurchaseHistory(keyword) {
+function renderPurchaseHistoryRows(tbody, rows) {
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-hint-sm">暂无采购记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(h => `
+    <tr class="${h.qty < 0 ? 'row-neg' : ''}" ondblclick="openPurchaseDocLines('${escAttr(h.cno)}', '${escAttr(h.gyname)}', '${escAttr(h.inDate)}')">
+      <td>${escHtml(h.cno)}</td>
+      <td>${formatDate(h.inDate)}</td>
+      <td>${escHtml(h.gyname)}</td>
+      <td style="text-align:right">${fmtQty(h.qty)}</td>
+      <td style="text-align:right">${fmt(h.iprj)}</td>
+      <td style="text-align:right">${fmt(h.iprc)}</td>
+    </tr>`).join('');
+}
+
+async function loadPurchaseHistory(keyword, opts = {}) {
   const p = dlgState.part;
   if (!p) return;
   const tbody = $('buyHistoryBody');
+  const nno = p.nno;
+  const key = histCacheKey('purchase', nno, keyword);
+  const t0 = performance.now();
+
+  const cached = histCache.get(key);
+  if (cached && !opts.background) {
+    renderPurchaseHistoryRows(tbody, cached);
+    histLog('purchase', nno, keyword, true, 0, 0, performance.now() - t0, cached.length);
+    loadPurchaseHistory(keyword, { background: true });
+    return;
+  }
+
+  if (!opts.background) tbody.innerHTML = '<tr><td colspan="6" class="empty-hint-sm">加载中...</td></tr>';
+
   try {
     const params = new URLSearchParams({ top: '0' });
     if (keyword) params.set('keyword', keyword);
-    const res = await authFetch(API(`/parts/${encodeURIComponent(p.nno)}/purchase-history?${params}`));
+    const res = await authFetch(API(`/parts/${encodeURIComponent(nno)}/purchase-history?${params}`));
+    const t1 = performance.now();
     const rows = (await readApi(res)) || [];
-
-    if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-hint-sm">暂无采购记录</td></tr>';
-      return;
-    }
-    tbody.innerHTML = rows.map(h => `
-      <tr class="${h.qty < 0 ? 'row-neg' : ''}" ondblclick="openPurchaseDocLines('${escAttr(h.cno)}', '${escAttr(h.gyname)}', '${escAttr(h.inDate)}')">
-        <td>${escHtml(h.cno)}</td>
-        <td>${formatDate(h.inDate)}</td>
-        <td>${escHtml(h.gyname)}</td>
-        <td style="text-align:right">${fmtQty(h.qty)}</td>
-        <td style="text-align:right">${fmt(h.iprj)}</td>
-        <td style="text-align:right">${fmt(h.iprc)}</td>
-      </tr>`).join('');
+    const t2 = performance.now();
+    histCachePut(key, rows);
+    if (dlgState.part?.nno !== nno) return;
+    renderPurchaseHistoryRows(tbody, rows);
+    histLog('purchase', nno, keyword, false, t1 - t0, t2 - t1, performance.now() - t2, rows.length);
   } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-hint-sm">加载失败</td></tr>`;
+    if (dlgState.part?.nno === nno) tbody.innerHTML = `<tr><td colspan="6" class="empty-hint-sm">加载失败</td></tr>`;
   }
 }
 
@@ -806,6 +868,8 @@ async function submitOrder() {
       body: JSON.stringify(command),
     });
     const result = await readApi(res);
+    // 开单已生成销售历史行：历史会话缓存整体失效，避免秒显出旧数据（2026-12-07 缓存方案配套）
+    histCache.clear();
     // 桌面端同构：开单保存后弹「整单确认」（付款方式/优惠等），确认成功才清空面板
     openConfirmDialog(result);
   } catch (e) {

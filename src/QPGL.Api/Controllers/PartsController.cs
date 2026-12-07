@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QPGL.Api.Auth;
@@ -11,7 +12,7 @@ namespace QPGL.Api.Controllers;
 [ApiController]
 [Route("api/parts")]
 [Authorize]
-public sealed class PartsController(IPartRepository repo, IJwtTokenService jwt) : ControllerBase
+public sealed class PartsController(IPartRepository repo, IJwtTokenService jwt, ILogger<PartsController> logger) : ControllerBase
 {
     /// <summary>
     /// 三条件搜索（实时防抖由客户端处理）：?dpm=A&amp;cp=中&amp;na1=减震&amp;ty=N312
@@ -36,8 +37,13 @@ public sealed class PartsController(IPartRepository repo, IJwtTokenService jwt) 
     {
         var account = jwt.ParsePrincipalClaims(User)
             ?? throw new AppException("AUTH_FAILED", "令牌无效", 401);
-        return Ok(ApiResponse<IReadOnlyList<PartSaleHistory>>.Success(
-            await repo.GetSaleHistoryAsync(nno.Trim(), account.DeptNo, top, keyword, ct)));
+        // 2026-12-07 加载延迟排查：接口级计时日志（SQL 执行在仓储内，此处含序列化前全耗时）
+        var sw = Stopwatch.StartNew();
+        var rows = await repo.GetSaleHistoryAsync(nno.Trim(), account.DeptNo, top, keyword, ct);
+        sw.Stop();
+        logger.LogInformation("[SaleHistory] nno={Nno} dpm={Dpm} kw={Kw} top={Top} rows={Rows} elapsed={Elapsed}ms",
+            nno, account.DeptNo, keyword ?? "", top, rows.Count, sw.ElapsedMilliseconds);
+        return Ok(ApiResponse<IReadOnlyList<PartSaleHistory>>.Success(rows));
     }
 
     /// <summary>进货历史（历史进价参考）：GET /api/parts/{nno}/purchase-history?keyword=&amp;top=0。
@@ -48,8 +54,12 @@ public sealed class PartsController(IPartRepository repo, IJwtTokenService jwt) 
     {
         var account = jwt.ParsePrincipalClaims(User)
             ?? throw new AppException("AUTH_FAILED", "令牌无效", 401);
-        return Ok(ApiResponse<IReadOnlyList<PartPurchaseHistory>>.Success(
-            await repo.GetPurchaseHistoryAsync(nno.Trim(), account.DeptNo, top, keyword, ct)));
+        var sw = Stopwatch.StartNew();
+        var rows = await repo.GetPurchaseHistoryAsync(nno.Trim(), account.DeptNo, top, keyword, ct);
+        sw.Stop();
+        logger.LogInformation("[PurchaseHistory] nno={Nno} dpm={Dpm} kw={Kw} top={Top} rows={Rows} elapsed={Elapsed}ms",
+            nno, account.DeptNo, keyword ?? "", top, rows.Count, sw.ElapsedMilliseconds);
+        return Ok(ApiResponse<IReadOnlyList<PartPurchaseHistory>>.Success(rows));
     }
 
     /// <summary>入库单整单明细（进货历史双击查看）：GET /api/parts/purchase-doc/{cno}/lines。</summary>

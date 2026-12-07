@@ -1,9 +1,12 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Threading;
 using QPGL.Desktop.Services;
 using QPGL.Domain.Parts;
+using QPGL.Infrastructure;
 
 namespace QPGL.Desktop.Views;
 
@@ -148,17 +151,66 @@ public partial class SaleLineEditDialog : Window
         _purchaseFilterDebounce.Start();
     }
 
+    // ---------- 历史会话缓存（2026-12-07 销售历史加载延迟优化） ----------
+    // key = sale/purchase|nno|keyword → rows。开窗先秒显缓存再后台重查覆盖（对齐 PartCacheService
+    // 历史区弱网先例「缓存秒显+后台刷新」）；容量上限防长会话膨胀；
+    // 开单/改单保存成功后由 SaleViewModel 调 ClearHistoryCache() 整体失效（历史行已变化）。
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<PartSaleHistory>> _saleHistCache = new();
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<PartPurchaseHistory>> _purchaseHistCache = new();
+    private const int HistCacheMax = 100;
+
+    private static string SaleHistKey(string nno, string kw) => $"sale|{(nno ?? "").Trim()}|{kw ?? ""}";
+    private static string PurchaseHistKey(string nno, string kw) => $"pur|{(nno ?? "").Trim()}|{kw ?? ""}";
+
+    private static void HistCachePut<TV>(ConcurrentDictionary<string, TV> d, string key, TV value)
+    {
+        if (d.Count >= HistCacheMax && !d.ContainsKey(key))
+        {
+            var first = d.Keys.First();
+            d.TryRemove(first, out _);
+        }
+        d[key] = value;
+    }
+
+    /// <summary>开单/改单保存成功后清空历史会话缓存（SaleViewModel.SaveAsync 成功分支调用）。</summary>
+    public static void ClearHistoryCache()
+    {
+        _saleHistCache.Clear();
+        _purchaseHistCache.Clear();
+        DebugLog.Log("[HistCache] cleared（开单保存失效）");
+    }
+
     private async System.Threading.Tasks.Task LoadHistoryAsync(string keyword = "")
     {
+        var key = SaleHistKey(_part.Nno, keyword);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        // 缓存命中：秒显（后台重查走 background=true，不再进缓存渲染分支防递归）
+        if (_saleHistCache.TryGetValue(key, out var cached))
+        {
+            BindSaleHistory(cached, allowPriceFill: true);
+            DebugLog.Log($"[SaleHist] nno={_part.Nno} kw=\"{keyword}\" CACHE-HIT rows={cached.Count} bind={sw.ElapsedMilliseconds}ms");
+            await LoadSaleHistoryCoreAsync(key, keyword, background: true);
+            return;
+        }
+        await LoadSaleHistoryCoreAsync(key, keyword, background: false);
+    }
+
+    private async System.Threading.Tasks.Task LoadSaleHistoryCoreAsync(string key, string keyword, bool background)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var history = await Db.Parts.GetSaleHistoryAsync(_part.Nno, _dept, 0, keyword);   // 0 = 全部记录
-            DgSellHistory.ItemsSource = history;
-            // 筛选后自动匹配最近价格填充单价框（2026-10-31 需求）：取筛选结果第一条（按日期倒序的最近成交价）。
-            // 打开弹窗时已按客户名筛选（含先输入客户名称再打开的场景），同样自动带出该客户最近成交价；
-            // 编辑已有行不回填（2026-11-04 修复）：保持用户已填单价，不被历史价覆盖
-            if (history.Count > 0 && !_isEditLine)
-                TxtPrice.Text = history[0].Price.ToString("N2");
+            var fetchMs = sw.ElapsedMilliseconds;
+            HistCachePut(_saleHistCache, key, history);
+            // 过期响应守卫：用户已改筛选词时丢弃本次渲染（数据已入缓存，切回时秒显）
+            if (!background && TxtSellFilter is not null && TxtSellFilter.Text.Trim() != keyword) return;
+            BindSaleHistory(history, allowPriceFill: !background);
+            var bindMs = sw.ElapsedMilliseconds - fetchMs;
+            // 渲染完成近似计时：Loaded 优先级派发一次布局后记录
+            await Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                DebugLog.Log($"[SaleHist] nno={_part.Nno} kw=\"{keyword}\" {(background ? "REFRESH" : "MISS")} fetch={fetchMs}ms rows={history.Count} bind={bindMs}ms render={sw.ElapsedMilliseconds}ms")));
         }
         catch
         {
@@ -166,12 +218,44 @@ public partial class SaleLineEditDialog : Window
         }
     }
 
+    private void BindSaleHistory(IReadOnlyList<PartSaleHistory> history, bool allowPriceFill)
+    {
+        DgSellHistory.ItemsSource = history;
+        // 筛选后自动匹配最近价格填充单价框（2026-10-31 需求）：取筛选结果第一条（按日期倒序的最近成交价）。
+        // 打开弹窗时已按客户名筛选（含先输入客户名称再打开的场景），同样自动带出该客户最近成交价；
+        // 编辑已有行不回填（2026-11-04 修复）：保持用户已填单价，不被历史价覆盖；
+        // 后台重查刷新不回填（2026-12-07）：避免覆盖用户手动改过的单价
+        if (history.Count > 0 && allowPriceFill && !_isEditLine)
+            TxtPrice.Text = history[0].Price.ToString("N2");
+    }
+
     private async System.Threading.Tasks.Task LoadPurchaseHistoryAsync(string keyword = "")
     {
+        var key = PurchaseHistKey(_part.Nno, keyword);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        // 缓存命中：秒显 + 后台重查覆盖
+        if (_purchaseHistCache.TryGetValue(key, out var cached))
+        {
+            DgPurchaseHistory.ItemsSource = cached;
+            DebugLog.Log($"[PurchaseHist] nno={_part.Nno} kw=\"{keyword}\" CACHE-HIT rows={cached.Count} bind={sw.ElapsedMilliseconds}ms");
+            await LoadPurchaseHistoryCoreAsync(key, keyword, background: true);
+            return;
+        }
+        await LoadPurchaseHistoryCoreAsync(key, keyword, background: false);
+    }
+
+    private async System.Threading.Tasks.Task LoadPurchaseHistoryCoreAsync(string key, string keyword, bool background)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var history = await Db.Parts.GetPurchaseHistoryAsync(_part.Nno, _dept, 0, keyword);   // 0 = 全部记录
+            var fetchMs = sw.ElapsedMilliseconds;
+            HistCachePut(_purchaseHistCache, key, history);
+            // 过期响应守卫：用户已改筛选词时丢弃本次渲染（数据已入缓存）
+            if (!background && TxtPurchaseFilter is not null && TxtPurchaseFilter.Text.Trim() != keyword) return;
             DgPurchaseHistory.ItemsSource = history;
+            DebugLog.Log($"[PurchaseHist] nno={_part.Nno} kw=\"{keyword}\" {(background ? "REFRESH" : "MISS")} fetch={fetchMs}ms rows={history.Count} bind={sw.ElapsedMilliseconds - fetchMs}ms");
         }
         catch
         {

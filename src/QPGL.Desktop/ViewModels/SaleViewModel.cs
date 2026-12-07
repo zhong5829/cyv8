@@ -4,6 +4,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QPGL.Desktop.Services;
+using QPGL.Desktop.Views;
 using QPGL.Domain.Common;
 using QPGL.Domain.Parts;
 using QPGL.Domain.Partners;
@@ -682,6 +683,8 @@ public partial class SaleViewModel : ObservableObject, IDisposable
                 : $"保存成功，单号 {result.Paper}（{result.LineCount} 行，合计 {result.TotalAmount:N2} 元）";
             Lines.Clear();
             RecalcTotal();
+            // 开单/改单已生成销售历史行：销售编辑窗历史会话缓存整体失效（2026-12-07 缓存方案配套）
+            SaleLineEditDialog.ClearHistoryCache();
         }
         catch (AppException ex)
         {

@@ -619,32 +619,113 @@ public sealed class PartRepository(SqlConnectionFactory factory) : IPartReposito
         await using var conn = await factory.OpenAsync(ct);
         var kw = (keyword ?? "").Trim();
         var topClause = top > 0 ? "TOP (@top) " : "";
-        // keyword：客户名称包含 / 拼音码前缀（旧 cmm_class row326：tbgu 自带 code 列存拼音码，非 tbname0）
-        var kwFilter = kw.Length > 0
-            ? """
-              AND (gname LIKE N'%' + @kw + '%'
-                   OR gname IN (SELECT RTRIM(gname) FROM tbgu WITH (NOLOCK) WHERE code LIKE @kw + '%'))
-              """
-            : "";
+
+        if (kw.Length == 0)
+        {
+            // 无关键字：nno 点查走索引（nno_cp seek），无筛选劣化风险
+            var sqlNoKw = $"""
+                SELECT {topClause}
+                       RTRIM(paper) AS Paper, type AS Type, outdate AS OutDate, RTRIM(gname) AS Gname,
+                       RTRIM(ISNULL(depotno, '')) AS Depotno,
+                       ckamount AS Qty, oprc AS Price
+                FROM tbsada WITH (NOLOCK)
+                WHERE nno = @nno AND dpm = @dpm AND type IN (N'销售', N'历史')
+                ORDER BY outdate DESC, id DESC
+                """;
+            var rowsNoKw = await conn.QueryAsync<PartSaleHistory>(new CommandDefinition(
+                sqlNoKw,
+                new
+                {
+                    top,
+                    nno = new DbString { Value = nno.Trim(), IsAnsi = true, Length = 18 },
+                    dpm = new DbString { Value = dpm, IsAnsi = true, Length = 10 },
+                },
+                cancellationToken: ct));
+            return rowsNoKw.AsList();
+        }
+
+        // keyword 筛选（2026-12-07 首开提速）：原 OR-LIKE 形态（gname LIKE '%kw%' OR gname IN (tbgu code 前缀)）
+        // 会让计划器选灾难性扫描——本地实测 5984~6087ms（远程弱库 ~300ms+，与十五批"弱库扫描与返回行数无关"同型）。
+        // 改为三段全索引 seek 等价形态（结果集逐行等价，见分步推导注释）：
+        //   ①一次往返 QueryMultiple：该配件 DISTINCT 客户名（nno_cp seek，本地 42ms）+ tbgu 候选名（code 前缀 OR 名称包含，小表，本地 9ms）
+        //   ②C# 内存交集：命中名 = partNames ∩ ({名称包含 kw} ∪ {tbgu 候选名})
+        //   ③主查询 gname IN @names（varchar 参数对齐 char 列可走 gname_nno_type seek，本地 15ms）
+        // 等价性：partNames = 该配件全部行 gname 集合，故限制定义域无损失；
+        //   原集 = {gname 包含 kw} ∪ {gname ∈ tbgu.code 前缀名}；新集 gname ∈ guNamesAll（=code 前缀名 ∪ tbgu 名称包含名）分支中
+        //   "tbgu 名称包含名"本就满足"名称包含"，归属第一支；故新集 = 原集。✔
+        const int NameCap = 900;   // IN 参数上限护栏；超出（极端配件）回退旧 OR 查询保正确性
+        using var multi = await conn.QueryMultipleAsync(new CommandDefinition(
+            """
+            SELECT DISTINCT RTRIM(gname)
+            FROM tbsada WITH (NOLOCK)
+            WHERE nno = @nno AND dpm = @dpm AND type IN (N'销售', N'历史');
+
+            SELECT RTRIM(gname)
+            FROM tbgu WITH (NOLOCK)
+            WHERE code LIKE @kw + '%' OR gname LIKE N'%' + @kw + '%';
+            """,
+            new
+            {
+                kw = new DbString { Value = kw, IsAnsi = false, Length = 40 },
+                nno = new DbString { Value = nno.Trim(), IsAnsi = true, Length = 18 },
+                dpm = new DbString { Value = dpm, IsAnsi = true, Length = 10 },
+            },
+            cancellationToken: ct));
+        var partNames = (await multi.ReadAsync<string>()).AsList();
+        var guNames = (await multi.ReadAsync<string>()).AsList().ToHashSet(StringComparer.Ordinal);
+
+        var matched = partNames
+            .Where(p => p != null && (p.Contains(kw, StringComparison.Ordinal) || guNames.Contains(p)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (matched.Count > NameCap)
+        {
+            // 回退旧 OR 查询（极端名称集；正确性优先）
+            var sqlFallback = $"""
+                SELECT {topClause}
+                       RTRIM(paper) AS Paper, type AS Type, outdate AS OutDate, RTRIM(gname) AS Gname,
+                       RTRIM(ISNULL(depotno, '')) AS Depotno,
+                       ckamount AS Qty, oprc AS Price
+                FROM tbsada WITH (NOLOCK)
+                WHERE nno = @nno AND dpm = @dpm AND type IN (N'销售', N'历史')
+                  AND (gname LIKE N'%' + @kw + '%'
+                       OR gname IN (SELECT RTRIM(gname) FROM tbgu WITH (NOLOCK) WHERE code LIKE @kw + '%'))
+                ORDER BY outdate DESC, id DESC
+                """;
+            var rowsFallback = await conn.QueryAsync<PartSaleHistory>(new CommandDefinition(
+                sqlFallback,
+                new
+                {
+                    top,
+                    kw = new DbString { Value = kw, IsAnsi = false, Length = 40 },
+                    nno = new DbString { Value = nno.Trim(), IsAnsi = true, Length = 18 },
+                    dpm = new DbString { Value = dpm, IsAnsi = true, Length = 10 },
+                },
+                cancellationToken: ct));
+            return rowsFallback.AsList();
+        }
+        if (matched.Count == 0) return [];
+
+        // ③主查询：gname IN（varchar 参数 = char 列同型可 seek；ANSI 填充等值容忍尾部空格差异）
+        var inList = string.Join(", ", matched.Select((_, i) => $"@n{i}"));
         var sql = $"""
             SELECT {topClause}
                    RTRIM(paper) AS Paper, type AS Type, outdate AS OutDate, RTRIM(gname) AS Gname,
                    RTRIM(ISNULL(depotno, '')) AS Depotno,
                    ckamount AS Qty, oprc AS Price
             FROM tbsada WITH (NOLOCK)
-            WHERE nno = @nno AND dpm = @dpm AND type IN (N'销售', N'历史'){kwFilter}
+            WHERE nno = @nno AND dpm = @dpm AND type IN (N'销售', N'历史')
+              AND gname IN ({inList})
             ORDER BY outdate DESC, id DESC
             """;
-        var rows = await conn.QueryAsync<PartSaleHistory>(new CommandDefinition(
-            sql,
-            new
-            {
-                top,
-                kw = new DbString { Value = kw, IsAnsi = false, Length = 40 },
-                nno = new DbString { Value = nno.Trim(), IsAnsi = true, Length = 18 },
-                dpm = new DbString { Value = dpm, IsAnsi = true, Length = 10 },
-            },
-            cancellationToken: ct));
+        var pars = new DynamicParameters();
+        pars.Add("nno", new DbString { Value = nno.Trim(), IsAnsi = true, Length = 18 });
+        pars.Add("dpm", new DbString { Value = dpm, IsAnsi = true, Length = 10 });
+        if (top > 0) pars.Add("top", top);
+        for (var i = 0; i < matched.Count; i++)
+            pars.Add($"n{i}", new DbString { Value = matched[i], IsAnsi = true, Length = 60 });
+        var rows = await conn.QueryAsync<PartSaleHistory>(new CommandDefinition(sql, pars, cancellationToken: ct));
         return rows.AsList();
     }
 

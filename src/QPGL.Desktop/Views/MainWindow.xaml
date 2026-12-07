@@ -23,7 +23,9 @@
                     <TextBlock Text="VIN:" VerticalAlignment="Center" FontSize="13"/>
                     <TextBox x:Name="TxtVinQuick" Width="200" FontSize="13" Margin="4,0,4,0" VerticalContentAlignment="Center"
                              KeyDown="TxtVinQuick_KeyDown"
-                             ToolTip="输入 VIN 码或配件编号，回车/点「查询」直接进 VIN 查询窗执行；任意页面连按两次 Alt 键定位到此框"/>
+                             AllowDrop="True" Drop="TxtVinQuick_Drop" DragOver="TxtVinQuick_DragOver"
+                             PreviewKeyDown="TxtVinQuick_PreviewKeyDown"
+                             ToolTip="输入 VIN 码或配件编号，回车/点「查询」直接进 VIN 查询窗执行；支持 Ctrl+V 粘贴车架号图片、拖入图片文件；任意页面连按两次 Alt 键定位到此框"/>
                     <Button Content="查询" Padding="10,3" Click="BtnVinQuickQuery_Click"/>
                 </StackPanel>
                 <Menu Background="White" Padding="4,2" FontSize="13">

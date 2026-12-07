@@ -1,6 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.IO.Compression;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.IdentityModel.Tokens;
 using QPGL.Api;
 using QPGL.Api.Auth;
@@ -210,6 +212,17 @@ public sealed class WebApiRunner
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen();
 
+        // 响应压缩（2026-12-07 历史加载优化）：JSON 压缩比 ~10:1，弱网/远程链路传输耗时同比例下降；
+        // Fastest 级别 CPU 开销毫秒级，语义零变化。前端 axios/fetch 自动带 Accept-Encoding 生效。
+        builder.Services.AddResponseCompression(o =>
+        {
+            o.EnableForHttps = true;
+            o.Providers.Add<BrotliCompressionProvider>();
+            o.Providers.Add<GzipCompressionProvider>();
+        });
+        builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+        builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+
         var app = builder.Build();
 
         // ---- 监听地址 ----
@@ -227,6 +240,7 @@ public sealed class WebApiRunner
         }
 
         app.UseMiddleware<ApiExceptionMiddleware>();
+        app.UseResponseCompression();
         app.UseDefaultFiles();   // wwwroot/index.html 作为首页（Web 端：销售开单/查询/打印）
         app.UseStaticFiles();
         app.UseAuthentication();

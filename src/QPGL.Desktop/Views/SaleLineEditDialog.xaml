@@ -161,6 +161,7 @@
                     </Grid>
                     <DataGrid x:Name="DgSellHistory" Margin="1"
                               RowStyle="{StaticResource HistoryRowStyle}"
+                              AutoGenerateColumns="False" VirtualizingPanel.VirtualizationMode="Recycling"
                               MouseDoubleClick="DgSellHistory_MouseDoubleClick">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="单号" Width="100" Binding="{Binding Paper}"/>
@@ -191,6 +192,7 @@
                     </Grid>
                     <DataGrid x:Name="DgPurchaseHistory" Margin="1"
                               RowStyle="{StaticResource HistoryRowStyle}"
+                              AutoGenerateColumns="False" VirtualizingPanel.VirtualizationMode="Recycling"
                               MouseDoubleClick="DgPurchaseHistory_MouseDoubleClick">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="单号" Width="100" Binding="{Binding Cno}"/>

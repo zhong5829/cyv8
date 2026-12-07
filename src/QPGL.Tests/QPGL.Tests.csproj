@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
   </ItemGroup>
@@ -23,6 +24,11 @@
   <ItemGroup>
     <ProjectReference Include="..\QPGL.Domain\QPGL.Domain.csproj" />
     <ProjectReference Include="..\QPGL.Infrastructure\QPGL.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <!-- 本地 OCR 模型（复用 Desktop 下载的中文 rec/dict，NuGet det/cls 随 RapidOcrNet 自带复制） -->
+  <ItemGroup>
+    <None Include="..\QPGL.Desktop\models\**\*" Link="models\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

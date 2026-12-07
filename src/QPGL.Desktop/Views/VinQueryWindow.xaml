@@ -8,6 +8,7 @@
         ResizeMode="CanResize"
         ShowInTaskbar="False"
         Background="#F5F5F5"
+        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver"
         KeyDown="Window_KeyDown">
     <Window.Resources>
         <!-- 值转换器（BoolToVis 复用 App 级 BooleanToVisibilityConverter，语义一致不重复注册） -->
@@ -20,11 +21,20 @@
         <!-- 用户消息气泡 -->
         <DataTemplate x:Key="UserMsgTpl">
             <StackPanel HorizontalAlignment="Right" Margin="40,4,8,4">
-                <Border Background="#2196F3" CornerRadius="8" Padding="10,8">
-                    <TextBox Text="{Binding Text}" Foreground="White" FontSize="14"
-                             TextWrapping="Wrap" MaxWidth="360"
-                             IsReadOnly="True" BorderThickness="0" Background="Transparent"
-                             Cursor="IBeam" CaretBrush="White" SelectionBrush="#64B5F6"/>
+                <Border Background="#2196F3" CornerRadius="8" Padding="10,8" MaxWidth="380">
+                    <StackPanel>
+                        <!-- 图片消息（车架号图片 OCR 入口）：缩略图 + 说明文字 -->
+                        <Border CornerRadius="4" Margin="0,0,0,6"
+                                Visibility="{Binding HasImagePreview, Converter={StaticResource BoolToVis}}">
+                            <Image Source="{Binding ImagePreview}" MaxWidth="300" MaxHeight="220"
+                                   Stretch="Uniform" RenderOptions.BitmapScalingMode="LowQuality"/>
+                        </Border>
+                        <TextBox Text="{Binding Text}" Foreground="White" FontSize="14"
+                                 TextWrapping="Wrap" MaxWidth="360"
+                                 Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"
+                                 IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                 Cursor="IBeam" CaretBrush="White" SelectionBrush="#64B5F6"/>
+                    </StackPanel>
                 </Border>
             </StackPanel>
         </DataTemplate>
@@ -408,16 +418,24 @@
                     Padding="8,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="txtVinInput" Text="{Binding VinInput, UpdateSourceTrigger=PropertyChanged}"
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnImage" Content="📷 图片" Click="BtnImage_Click" Margin="0,0,6,0"
+                                FontSize="13" Padding="10,6" Background="#E3F2FD" Foreground="#1565C0"
+                                BorderThickness="0" Cursor="Hand"
+                                ToolTip="选择车架号图片，自动识别 VIN 并查询（支持 jpg/png/webp/gif/bmp）"/>
+                    </StackPanel>
+                    <TextBox Grid.Column="1" x:Name="txtVinInput" Text="{Binding VinInput, UpdateSourceTrigger=PropertyChanged}"
                              FontSize="14" Padding="8,6" VerticalContentAlignment="Center"
                              PreviewKeyDown="TxtVinInput_PreviewKeyDown"
                              BorderBrush="#CCCCCC">
-                        <TextBox.ToolTip>输入17位VIN码后按回车或点击发送</TextBox.ToolTip>
+                        <TextBox.ToolTip>输入17位VIN码后按回车或点击发送；也可直接 Ctrl+V 粘贴车架号图片</TextBox.ToolTip>
                     </TextBox>
-                    <Button Grid.Column="1" Content="发送" Click="BtnQuery_Click"
+                    <Button Grid.Column="2" Content="发送" Click="BtnQuery_Click"
                             FontSize="13" Padding="12,6" Margin="6,0,0,0"
                             Background="#2196F3" Foreground="White" BorderThickness="0"
                             IsEnabled="{Binding IsQuerying, Converter={StaticResource InvBool}}"/>

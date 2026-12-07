@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using QPGL.Desktop.Services;
 using QPGL.Infrastructure.Vin;
 
@@ -18,11 +20,21 @@ namespace QPGL.Desktop.Views;
 public class VinChatMessage : INotifyPropertyChanged
 {
     public bool IsUser { get; set; }
-    public string? Text { get; set; }
+    private string? _text;
+    public string? Text { get => _text; set { _text = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasText)); } }
     public VinDecodeResult? VehicleInfo { get; set; }
     public List<VinPartCategoryGroup>? PartCategories { get; set; }
     public VinPartCard? ExpandedCard { get; set; }
     public string? Vin { get; set; }
+
+    /// <summary>图片消息（车架号图片 OCR，2026-12-07 需求）：原始字节 + 缩略图预览。</summary>
+    public byte[]? ImageBytes { get; set; }
+    public string? ImageMime { get; set; }
+    public System.Windows.Media.ImageSource? ImagePreview { get; set; }
+    public bool HasImage => ImageBytes is not null && ImageBytes.Length > 0;
+    /// <summary>缩略图解码成功（失败时隐藏图片区避免大气泡空白，2026-12-07 修复）。</summary>
+    public bool HasImagePreview => ImagePreview is not null;
+    public bool HasText => !string.IsNullOrEmpty(Text);
 
     /// <summary>按编号搜索时的关键词（VIN查询时为null）</summary>
     public string? SearchKeyword { get; set; }
@@ -407,6 +419,17 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
     private async void TxtVinInput_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Ctrl+V 粘贴车架号图片（2026-12-07 需求）：剪贴板含位图时拦截并走 OCR 流程，文本粘贴不干预
+        if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control
+            && Clipboard.ContainsImage())
+        {
+            e.Handled = true;
+            var png = TryGetClipboardImage();
+            if (png != null)
+                _ = SendImageAsync(png, "image/png", "剪贴板粘贴");
+            return;
+        }
+
         if (e.Key == Key.Enter && !IsQuerying)
         {
             e.Handled = true;
@@ -414,7 +437,7 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private async Task QueryVinAsync(bool autoOpenPartList = false)
+    private async Task QueryVinAsync(bool autoOpenPartList = false, bool addUserBubble = true)
     {
         // 防重入（2026-11-10 修复）：回车路径已有 IsQuerying 检查，但「查询」按钮没有——
         // 两次查询并发交错时，品秀数据源的解码 mjsid 会互相覆盖，导致匹配出上一个车架号的数据
@@ -429,15 +452,17 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         }
 
         if (input.Length == 17)
-            await QueryByVinAsync(input.ToUpperInvariant(), autoOpenPartList);
+            await QueryByVinAsync(input.ToUpperInvariant(), autoOpenPartList, addUserBubble);
         else
             await QueryByKeywordAsync(input);
     }
 
-    /// <summary>VIN查询流程（17位VIN码）</summary>
-    private async Task QueryByVinAsync(string vin, bool autoOpenPartList = false)
+    /// <summary>VIN查询流程（17位VIN码）。addUserBubble=false：图片 OCR 自动查询场景不重发文字气泡
+    /// （VIN 已在「识别到车架号」系统消息中展示，2026-12-07 用户反馈去重）。</summary>
+    private async Task QueryByVinAsync(string vin, bool autoOpenPartList = false, bool addUserBubble = true)
     {
-        Messages.Add(new VinChatMessage { IsUser = true, Text = vin });
+        if (addUserBubble)
+            Messages.Add(new VinChatMessage { IsUser = true, Text = vin });
         VinInput = "";
         ScrollToBottom();
 
@@ -908,6 +933,233 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             if (FindName("scrollViewer") is ScrollViewer sv)
                 sv.ScrollToEnd();
         }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    #endregion
+
+    #region VIN图片识别（大模型 OCR，2026-12-07 需求）
+
+    private bool _ocrBusy;
+
+    /// <summary>主窗 VIN 快捷框图片入口（2026-12-07 需求）：粘贴/拖入的图片经此进入完整 OCR 流程
+    /// （窗口自动打开并显示图片气泡 + 识别 + 自动查询），复用窗口内 SendImageAsync 全部逻辑。</summary>
+    public Task SendImageExternalAsync(byte[] bytes, string mime, string originDesc)
+        => SendImageAsync(bytes, mime, originDesc, autoOpenPartList: true);   // 主窗 VIN 框发送：识别后自动开适配页
+
+    /// <summary>读取剪贴板位图并编码为 PNG（主窗快捷框 Ctrl+V 粘贴图片用）；无图片返回 null。
+    /// 两个已知坑（2026-12-07 实测）：
+    /// ①Clipboard.GetImage() 返回 InteropBitmap 直接编码偶发像素异常 → 先 WriteableBitmap 同步拷贝；
+    /// ②剪贴板 DIB 的 alpha 通道为 0 → BGRA 直转 PNG 全透明（气泡空白+OCR 收到全透明图）→ 必须转 Bgr24 丢弃 alpha。</summary>
+    public static byte[]? TryGetClipboardImage()
+    {
+        try
+        {
+            if (!Clipboard.ContainsImage()) return null;
+            var img = Clipboard.GetImage();
+            if (img == null) return null;
+            BitmapSource safe = img;
+            try { safe = new WriteableBitmap(img); }   // 同步拷贝像素（失败回退原引用）
+            catch { /* 用原引用 */ }
+            try { safe = new FormatConvertedBitmap(safe, System.Windows.Media.PixelFormats.Bgr24, null, 0); }   // 丢 alpha 防全透明
+            catch { /* 格式不变 */ }
+            var png = EncodeBitmap(safe, new PngBitmapEncoder());
+            QPGL.Infrastructure.DebugLog.Log($"[VinImg] clipboard encode png bytes={png.Length} fmt={safe.Format}");
+            return png;
+        }
+        catch (Exception ex)
+        {
+            QPGL.Infrastructure.DebugLog.Log($"[VinImg] clipboard encode FAILED: {ex.Message}");
+            return null;   // 剪贴板占用等 COM 异常静默
+        }
+    }
+
+    /// <summary>从拖放事件中取首个图片文件（bmp 自动转 png）；非图片返回 null。</summary>
+    public static async Task<(byte[] Bytes, string Mime, string FileName)?> TryGetImageFromDropFilesAsync(DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return null;
+        var files = (string[]?)e.Data.GetData(DataFormats.FileDrop) ?? [];
+        var file = files.FirstOrDefault(f => IsImageExtension(Path.GetExtension(f)));
+        if (file == null) return null;
+        var (bytes, mime) = await LoadImageFileAsync(file);
+        return (bytes, mime, Path.GetFileName(file));
+    }
+
+    /// <summary>📷 图片按钮：文件选择 → 校验 → OCR → 自动查询（原有手动输入路径不受影响）。</summary>
+    private async void BtnImage_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "选择车架号图片",
+            Filter = "图片|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var (bytes, mime) = await LoadImageFileAsync(dlg.FileName);
+            await SendImageAsync(bytes, mime, Path.GetFileName(dlg.FileName));
+        }
+        catch (Exception ex)
+        {
+            Messages.Add(new VinChatMessage { IsUser = false, Text = $"读取图片失败：{ex.Message}" });
+            ScrollToBottom();
+        }
+    }
+
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        var files = (string[]?)e.Data.GetData(DataFormats.FileDrop) ?? [];
+        var file = files.FirstOrDefault(f => IsImageExtension(Path.GetExtension(f)));
+        if (file == null)
+        {
+            Messages.Add(new VinChatMessage { IsUser = false, Text = "请拖入图片文件（png/jpg/webp/gif/bmp）" });
+            ScrollToBottom();
+            return;
+        }
+        try
+        {
+            var (bytes, mime) = await LoadImageFileAsync(file);
+            await SendImageAsync(bytes, mime, Path.GetFileName(file));
+        }
+        catch (Exception ex)
+        {
+            Messages.Add(new VinChatMessage { IsUser = false, Text = $"读取图片失败：{ex.Message}" });
+            ScrollToBottom();
+        }
+    }
+
+    /// <summary>
+    /// 图片 OCR 全流程：用户气泡（缩略图+来源）→ 本地 RapidOcrNet 识别 →
+    /// 失败兜底提示（保留手动输入路径）/ 成功显示 VIN 并查询。
+    /// 2026-12-07 用户拍板：①仅本地模型识别，云端大模型/图床链路已整体移除；
+    /// ②autoOpenPartList 仅主窗 VIN 框发送为 true（自动开适配页），窗口内发送不自动切页。
+    /// </summary>
+    private async Task SendImageAsync(byte[] bytes, string mime, string originDesc, bool autoOpenPartList = false)
+    {
+        // autoOpenPartList：仅主窗 VIN 框发送（SendImageExternalAsync）传 true；窗口内发送只识别+查询，不自动切适配页
+        if (_ocrBusy || IsQuerying)
+        {
+            Messages.Add(new VinChatMessage { IsUser = false, Text = "当前有识别/查询进行中，请稍候再发送图片。" });
+            ScrollToBottom();
+            return;
+        }
+
+        // 图片格式校验（mime 白名单 + 大小上限）
+        var invalid = VinImageSupport.ValidateImage(bytes, mime);
+        if (invalid != null)
+        {
+            Messages.Add(new VinChatMessage { IsUser = false, Text = $"图片无效：{invalid}" });
+            ScrollToBottom();
+            return;
+        }
+        QPGL.Infrastructure.DebugLog.Log($"[VinImg] send src=\"{originDesc}\" mime={mime} bytes={bytes.Length}");
+
+        _ocrBusy = true;
+        try
+        {
+            // 用户气泡：缩略图 + 来源说明
+            Messages.Add(new VinChatMessage
+            {
+                IsUser = true,
+                Text = $"车架号图片（{originDesc}）",
+                ImageBytes = bytes,
+                ImageMime = mime,
+                ImagePreview = CreateThumbnail(bytes),
+            });
+            ScrollToBottom();
+
+            var busyMsg = new VinChatMessage { IsUser = false, Text = "正在本地识别车架号…" + (LocalVinOcrEngine.IsEngineReady ? "" : "（首次需加载模型，稍慢）") };
+            Messages.Add(busyMsg);
+            ScrollToBottom();
+
+            // 本地 PaddleOCR（2026-12-07 换方案）：离线小模型，秒级返回，无云端依赖
+            var local = await Task.Run(() => LocalVinOcrEngine.Recognize(bytes));
+            QPGL.Infrastructure.DebugLog.Log($"[VinImg] local ocr ok={local.Success} vin={local.Vin} err={local.Error} raw={local.RawText}");
+
+            busyMsg.Text = local.Success
+                ? $"✅ 识别到车架号：{local.Vin}，正在查询…"
+                : $"❌ 车架号识别失败：{local.Error}\n可重新拍摄更清晰的图片，或手动输入车架号查询。";
+            ScrollToBottom();
+
+            if (local.Success)
+            {
+                VinInput = local.Vin!;
+                await QueryVinAsync(autoOpenPartList: autoOpenPartList, addUserBubble: false);   // VIN 已在识别消息中，不重发文字气泡
+            }
+        }
+        finally
+        {
+            _ocrBusy = false;
+        }
+    }
+
+    // ---------- 图片读取/编码辅助 ----------
+
+    private static bool IsImageExtension(string ext) => ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp";
+
+    /// <summary>读文件 → 非空校验 → bmp 统一转 png（视觉接口白名单不含 bmp）。返回字节与 mime。</summary>
+    private static async Task<(byte[] Bytes, string Mime)> LoadImageFileAsync(string path)
+    {
+        var mime = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            ".bmp" => "image/bmp",
+            _ => throw new InvalidOperationException("不支持的图片格式"),
+        };
+        var bytes = await File.ReadAllBytesAsync(path);
+        if (bytes.Length == 0) throw new InvalidOperationException("图片文件为空");
+        if (mime == "image/bmp")
+            (bytes, mime) = (EncodeBitmap(BitmapFrame.Create(new MemoryStream(bytes)), new PngBitmapEncoder()), "image/png");
+        return (bytes, mime);
+    }
+
+    /// <summary>BitmapFrame → 指定编码器字节。</summary>
+    private static byte[] EncodeBitmap(BitmapSource source, BitmapEncoder encoder)
+    {
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
+    }
+
+    /// <summary>气泡缩略图（DecodePixelWidth 320，控制内存）。解码失败降级为原尺寸帧，仍失败返回 null（气泡隐藏图片区）。</summary>
+    private static System.Windows.Media.ImageSource? CreateThumbnail(byte[] bytes)
+    {
+        try
+        {
+            var img = new BitmapImage();
+            img.BeginInit();
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.DecodePixelWidth = 320;
+            img.StreamSource = new MemoryStream(bytes);
+            img.EndInit();
+            img.Freeze();
+            return img;
+        }
+        catch (Exception ex)
+        {
+            QPGL.Infrastructure.DebugLog.Log($"[VinImg] thumbnail DecodePixelWidth failed: {ex.Message}");
+            try
+            {
+                var frame = BitmapFrame.Create(new MemoryStream(bytes), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                frame.Freeze();
+                return frame;
+            }
+            catch (Exception ex2)
+            {
+                QPGL.Infrastructure.DebugLog.Log($"[VinImg] thumbnail fallback failed: {ex2.Message}");
+                return null;
+            }
+        }
     }
 
     #endregion

@@ -273,6 +273,45 @@ public partial class MainWindow : Window
         await _vinQueryWindow!.QueryFromExternal(vin);
     }
 
+    // ==== 快捷框图片粘贴/拖入（2026-12-07 需求）：图片 → VIN 查询窗 OCR 流程 ====
+
+    /// <summary>Ctrl+V 粘贴车架号图片：拦截并送入 VIN 查询窗 OCR（文本粘贴不干预）。</summary>
+    private async void TxtVinQuick_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.V || (Keyboard.Modifiers & ModifierKeys.Control) != ModifierKeys.Control) return;
+        var png = VinQueryWindow.TryGetClipboardImage();
+        if (png == null) return;   // 剪贴板无图片 → 走默认文本粘贴
+        e.Handled = true;
+        await SendQuickVinImage(png, "image/png", "剪贴板粘贴");
+    }
+
+    private void TxtVinQuick_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void TxtVinQuick_Drop(object sender, DragEventArgs e)
+    {
+        var img = await VinQueryWindow.TryGetImageFromDropFilesAsync(e);
+        if (img == null)
+        {
+            MessageBox.Show("请拖入图片文件（png/jpg/webp/gif/bmp）", "VIN 图片识别",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        await SendQuickVinImage(img.Value.Bytes, img.Value.Mime, img.Value.FileName);
+    }
+
+    /// <summary>快捷框图片 → 打开 VIN 查询窗并进入 OCR 全流程（气泡+识别+自动查询）。</summary>
+    private async Task SendQuickVinImage(byte[] bytes, string mime, string originDesc)
+    {
+        if (!EnsureVinQueryWindow()) return;
+        TxtVinQuick.Clear();
+        _vinQueryWindow!.Activate();
+        await _vinQueryWindow.SendImageExternalAsync(bytes, mime, originDesc);
+    }
+
     /// <summary>VIN 查询窗添加配件入口：优先取激活 Tab 的销售开单页，其次任意已打开的销售开单 Tab
     /// （qp11 MainWindow.GetActiveSellControl 同构）。</summary>
     public SaleControl? GetActiveSaleControl()
