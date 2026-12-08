@@ -37,7 +37,7 @@
                     <Button Content="分类汇总" Command="{Binding TotalCommand}" Padding="14,3" Margin="0,0,6,0"/>
                     <Button Content="打印" Command="{Binding PrintCommand}" Padding="14,3" Margin="0,0,6,0"/>
                     <Button Content="导出表格" Command="{Binding ExportLinesCommand}" Padding="14,3" Margin="0,0,6,0"
-                            ToolTip="入库页：选中单据明细导出 xlsx（编码/名称/车型/数量/金额+合计）"/>
+                            ToolTip="入库页：选中单据明细导出 xlsx（编码/名称/车型/数量/进价/金额+合计）"/>
                     <Button Content="说明" Command="{Binding ShowHelpCommand}" Padding="14,3"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">

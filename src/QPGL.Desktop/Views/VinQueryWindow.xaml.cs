@@ -116,9 +116,10 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
     private string? _currentVin;
     private VinDecodeResult? _currentVehicleInfo;
 
-    // 车架号信息区文字刷（标签灰 / 值深色，冻结静态复用）
+    // 车架号信息区文字刷（标签灰 / 值深色 / 车架号链接蓝，冻结静态复用）
     private static readonly System.Windows.Media.Brush InfoLabelBrush = CreateFrozenBrush(0x88, 0x88, 0x88);
     private static readonly System.Windows.Media.Brush InfoValueBrush = CreateFrozenBrush(0x33, 0x33, 0x33);
+    private static readonly System.Windows.Media.Brush InfoVinLinkBrush = CreateFrozenBrush(0x15, 0x65, 0xC0);
 
     private static System.Windows.Media.Brush CreateFrozenBrush(byte r, byte g, byte b)
     {
@@ -379,9 +380,8 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         if (!string.IsNullOrEmpty(v.GearboxType)) lines.Add($"变速箱: {v.GearboxType}");
         if (lines.Count > 0)
         {
-            // qp11 用 Win32 WinClipboard 封装避免 OLE 剪贴板超时；新系统无该工具类，改用 WPF Clipboard 等价实现
-            try { Clipboard.SetText(string.Join(Environment.NewLine, lines)); }
-            catch { /* 剪贴板被占用时静默失败 */ }
+            // 裸 Win32 剪贴板（qp11 同款）：客户机装剪贴板监听软件时 OLE SetDataObject 会失败
+            WinClipboard.SetText(string.Join(Environment.NewLine, lines));
         }
     }
 
@@ -527,6 +527,7 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             }
 
             // Step 3: 匹配本地库存（委托给VinLocalMatchService）
+            allCategories = MergeDisplayCategories(allCategories);   // 适配页分类合并（仅展示层，qp11 v2.2.57 移植）
             if (allCategories.Count > 0)
             {
                 await _localMatchService.EnrichWithLocalDataAsync(allCategories.SelectMany(c => c.Products), vehicleInfo);
@@ -636,6 +637,7 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             }
 
             // 本地库存匹配（无车型上下文，跳过车型评分）
+            allCategories = MergeDisplayCategories(allCategories);   // 适配页分类合并（仅展示层，qp11 v2.2.57 移植）
             await _localMatchService.EnrichWithLocalDataAsync(allCategories.SelectMany(c => c.Products), null);
 
             Messages.Add(new VinChatMessage
@@ -842,6 +844,8 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         lstPartCategories.SelectedIndex = 0;
 
         txtPartListSummary.Text = $"共 {all.Count} 个配件，已匹配 {allMatched} 个本地库存";
+        // 复制按钮仅在 VIN 查询结果页显示（编号搜索无车架号信息可复制，qp11 v2.2.57 移植）
+        btnCopyPartList.Visibility = string.IsNullOrEmpty(_currentVin) ? Visibility.Collapsed : Visibility.Visible;
         UpdateVinInfoBar();
         partListPanel.Visibility = Visibility.Visible;
     }
@@ -863,7 +867,17 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
         // 车架号打头（加粗主色），其后 品牌/车系、车型、年款、排量、发动机（空值字段跳过）
         tb.Inlines.Add(new System.Windows.Documents.Run("  车架号：") { Foreground = InfoLabelBrush });
-        tb.Inlines.Add(new System.Windows.Documents.Run(vi.Vin) { Foreground = InfoValueBrush, FontWeight = FontWeights.Bold });
+
+        // 蓝色车架号做成可点击链接（qp11 v2.2.57 移植）：点击复制 VIN 并弹悬浮气泡提示
+        var vinLink = new System.Windows.Documents.Hyperlink(
+            new System.Windows.Documents.Run(vi.Vin) { Foreground = InfoVinLinkBrush, FontWeight = FontWeights.Bold })
+        {
+            Foreground = InfoVinLinkBrush,
+            TextDecorations = null,
+            Cursor = Cursors.Hand,
+        };
+        vinLink.Click += VinLink_Click;
+        tb.Inlines.Add(vinLink);
         AddVinInfoField(tb, "品牌/车系：", string.Join(" ", new[] { vi.Brand, vi.Series }.Where(s => !string.IsNullOrWhiteSpace(s))));
         AddVinInfoField(tb, "车型：", vi.Models);
         AddVinInfoField(tb, "年款：", vi.YearRange);
@@ -891,15 +905,73 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         BackToChatView();
     }
 
+    /// <summary>
+    /// 拦截分类点击（qp11 v2.2.57 移植）：Shift（或 Shift+Ctrl 等）交给 Multiple 模式原生 toggle（加入/移出选中）；
+    /// 无 Shift 的点击（含 Ctrl，Ctrl 不再有特殊行为）替换为仅选中该分类。
+    /// </summary>
+    private void LstPartCategories_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isShowingPartList) return;
+        var container = ItemsControl.ContainerFromElement(lstPartCategories, e.OriginalSource as DependencyObject) as ListBoxItem;
+        if (container == null) return;
+        if (container.DataContext is not VinCategoryNavItem item) return;
+
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+            return;   // 放行：Multiple 模式原生点击 toggle
+
+        e.Handled = true;
+        _syncingCategorySelection = true;
+        try
+        {
+            lstPartCategories.SelectedItems.Clear();
+            lstPartCategories.SelectedItems.Add(item);
+        }
+        finally { _syncingCategorySelection = false; }
+    }
+
+    private bool _syncingCategorySelection;
+
     private void LstPartCategories_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_isShowingPartList) return;
-        if (lstPartCategories.SelectedItem is VinCategoryNavItem item)
+        if (!_syncingCategorySelection)
         {
-            icPartItems.ItemsSource = item.Products
-                .OrderByDescending(p => p.IsLocalMatched)
-                .ToList();
+            // 延迟到 ListBox 完成本次内部选区更新之后再移除「全部」，避免与进行中的选择操作冲突
+            Dispatcher.BeginInvoke(new Action(EnforceAllExclusiveSelection),
+                System.Windows.Threading.DispatcherPriority.Background);
         }
+
+        // 显示：优先最后一个非「全部」选中项（enforce 前的即时反馈），仅选「全部」时显示全部
+        var item = lstPartCategories.SelectedItems.OfType<VinCategoryNavItem>()
+            .LastOrDefault(i => !i.DisplayName.StartsWith("全部"))
+            ?? lstPartCategories.SelectedItem as VinCategoryNavItem;
+        if (item != null)
+        {
+            // DisplayName 形如 "减震器附件 (5/6)"，截掉计数后缀取纯分类名
+            var catName = item.DisplayName;
+            var idx = catName.LastIndexOf(" (");
+            if (idx > 0) catName = catName[..idx];
+            icPartItems.ItemsSource = BuildPartDisplayList(item.Products, catName);
+        }
+    }
+
+    /// <summary>「全部」为独占项：Shift toggle 多选中包含「全部」时自动取消其选中，仅保留具体分类。
+    /// ⚠ 多选 ListBox 下严禁对 SelectedItem 赋值——单选语义会清空其他所有选中项（选区塌缩根因）。</summary>
+    private void EnforceAllExclusiveSelection()
+    {
+        if (_syncingCategorySelection) return;
+        if (lstPartCategories.SelectedItems.Count <= 1) return;
+
+        var allItem = lstPartCategories.Items.OfType<VinCategoryNavItem>()
+            .FirstOrDefault(i => i.DisplayName.StartsWith("全部"));
+        if (allItem == null || !lstPartCategories.SelectedItems.Contains(allItem)) return;
+
+        _syncingCategorySelection = true;
+        try
+        {
+            lstPartCategories.SelectedItems.Remove(allItem);
+        }
+        finally { _syncingCategorySelection = false; }
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -933,6 +1005,283 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             if (FindName("scrollViewer") is ScrollViewer sv)
                 sv.ScrollToEnd();
         }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    #endregion
+
+    #region 适配页展示增强（分类合并/复制/VIN链接，qp11 v2.2.57 移植 2026-12-08）
+
+    // ===== 适配页分类合并（仅改桌面端展示，不影响机器人） =====
+    /// <summary>318car 原分类名 → 合并后目标分类名</summary>
+    private static readonly Dictionary<string, string> CategoryMergeMap = new(StringComparer.Ordinal)
+    {
+        ["前平衡杆"] = "稳定杆球头",
+        ["后平衡杆"] = "稳定杆球头",
+        ["内球头"] = "转向拉杆球头",
+        ["外球头"] = "转向拉杆球头",
+        ["前控制臂球头"] = "控制臂",
+        ["前控制臂"] = "控制臂",
+        ["前减振器"] = "恒稳减震器/总成",
+        ["后减振器"] = "恒稳减震器/总成",
+        ["前减震器"] = "四川减震器",
+        ["后减震器"] = "四川减震器",
+        ["OPT前减震器"] = "OPT减震器",
+        ["OPT后减震器"] = "OPT减震器",
+        ["前轮毂轴承"] = "轮毂单元",
+        ["前轮毂单元"] = "轮毂单元",
+        ["后轮毂单元"] = "轮毂单元",
+        ["后轮毂轴承"] = "轮毂单元",
+        ["轮胎螺帽"] = "轮毂单元",
+        ["轮胎螺杆"] = "轮毂单元",
+        ["轮胎螺丝"] = "轮毂单元",
+        ["油底壳螺丝"] = "轮毂单元",
+        ["后避震修理包"] = "减震器附件",
+        ["减震器附件"] = "减震器附件",
+        ["平面轴承"] = "减震器附件",
+        ["前减振器顶胶"] = "减震器附件",
+        ["前平衡杆胶套"] = "稳定杆衬套",
+        ["后平衡杆胶套"] = "稳定杆衬套",
+        ["稳定杆衬套"] = "稳定杆衬套",
+    };
+
+    /// <summary>按产品品牌路由合并目标（分类里混放品牌时兜底），非减振器分类走分类名映射。
+    /// ⚠ 非对应品牌必须显式 return sourceName，掉到字典兜底会被错误合并。</summary>
+    private static string ResolveMergeTarget(string sourceName, VinPartCard card)
+    {
+        var brand = card.TenantBrandName ?? "";
+        switch (sourceName)
+        {
+            case "前减振器" or "后减振器" or "前减震器" or "后减震器":
+                if (brand.Contains("日昭")) return "四川减震器";
+                if (brand.Contains("恒稳") || brand.Contains("HW")) return "恒稳减震器/总成";
+                break;   // 品牌无法识别时按分类名兜底
+            case "前平衡杆" or "后平衡杆":
+                if (brand.Contains("携豹")) return "稳定杆球头";
+                return sourceName;   // 非携豹不合并，保持原分类
+        }
+        return CategoryMergeMap[sourceName];
+    }
+
+    /// <summary>合并分类内的小分类标签：默认取原分类名；前/后平衡杆按产品名区分（同一分类里混装前后产品）</summary>
+    private static string ResolveSubLabel(string sourceName, VinPartCard card)
+    {
+        if (sourceName is "前平衡杆" or "后平衡杆")
+        {
+            var text = $"{card.Model} {card.Name}";
+            if (text.Contains("后平衡杆")) return "后平衡杆球头";
+            if (text.Contains("前平衡杆")) return "前平衡杆球头";
+        }
+        return sourceName;
+    }
+
+    /// <summary>合并同目标分类并保持首次出现顺序，原分类名不在映射表内的不动；
+    /// 合并后的卡片带 SubCategory 标签供列表小分类分组展示（Products 不含标题行——统计/复制/匹配不受影响）</summary>
+    private static List<VinPartCategoryGroup> MergeDisplayCategories(List<VinPartCategoryGroup> categories)
+    {
+        if (categories.Count == 0) return categories;
+
+        var result = new List<VinPartCategoryGroup>();
+        var mergedIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var cat in categories)
+        {
+            var name = cat.CategoryName ?? "";
+            if (!CategoryMergeMap.ContainsKey(name))
+            {
+                result.Add(cat);
+                continue;
+            }
+
+            foreach (var card in cat.Products)
+            {
+                var target = ResolveMergeTarget(name, card);
+                if (!mergedIndex.TryGetValue(target, out var idx))
+                {
+                    mergedIndex[target] = result.Count;
+                    result.Add(new VinPartCategoryGroup
+                    {
+                        TenantCategoryId = cat.TenantCategoryId,
+                        CategoryName = target
+                    });
+                    idx = result.Count - 1;
+                }
+                if (target != name)
+                    card.SubCategory = ResolveSubLabel(name, card);
+                result[idx].Products.Add(card);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>配件列表展示：带 SubCategory 的卡片按小分类分组（组间插标题行，标题与分类名相同时省略），
+    /// 无标签的直接已匹配优先排序</summary>
+    private static List<VinPartCard> BuildPartDisplayList(List<VinPartCard> products, string categoryName)
+    {
+        if (!products.Any(p => !string.IsNullOrEmpty(p.SubCategory)))
+            return products.OrderByDescending(p => p.IsLocalMatched).ToList();
+
+        var groups = new List<KeyValuePair<string, List<VinPartCard>>>();
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var p in products)
+        {
+            var sub = p.SubCategory ?? "";
+            if (!index.TryGetValue(sub, out var i))
+            {
+                index[sub] = groups.Count;
+                groups.Add(new(sub, new List<VinPartCard>()));
+                i = groups.Count - 1;
+            }
+            groups[i].Value.Add(p);
+        }
+
+        var list = new List<VinPartCard>();
+        foreach (var g in groups)
+        {
+            if (g.Key.Length > 0 && g.Key != categoryName)
+                list.Add(new VinPartCard { IsSubHeader = true, SubHeaderName = g.Key });
+            list.AddRange(g.Value.OrderByDescending(p => p.IsLocalMatched));
+        }
+        return list;
+    }
+
+    // ===== 复制按钮（车架号信息 + 选中分类清单，Win32 剪贴板） =====
+
+    /// <summary>复制按钮：Win32 剪贴板复制车架号信息 + 当前选中分类的配件清单</summary>
+    private void BtnCopyPartList_Click(object sender, RoutedEventArgs e)
+    {
+        var text = BuildCopyText();
+        if (string.IsNullOrEmpty(text)) return;
+
+        WinClipboard.SetText(text);
+
+        // 按钮短暂显示"已复制"反馈
+        if (sender is Button btn)
+        {
+            btn.Content = "已复制";
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            timer.Tick += (s, ev) => { btn.Content = "复制"; timer.Stop(); };
+            timer.Start();
+        }
+    }
+
+    /// <summary>
+    /// 组装复制文本：车架号信息三行 + 分隔线 + 选中分类的配件清单（选「全部」时仅车架号信息）。
+    /// 空字段自动省略。
+    /// </summary>
+    private string? BuildCopyText()
+    {
+        if (_currentVehicleInfo is not VinDecodeResult v || string.IsNullOrEmpty(_currentVin)) return null;
+
+        var lines = new List<string> { $"车架号:{_currentVin}" };
+
+        // 第二行：品牌系列 + 年款
+        var brandSeries = $"{v.Brand}{v.Series}";
+        var line2 = string.Join(" ", new[]
+            {
+                brandSeries,
+                string.IsNullOrEmpty(v.YearRange) ? "" : $"年款:{v.YearRange}",
+            }.Where(s => !string.IsNullOrEmpty(s)));
+        if (line2.Length > 0) lines.Add(line2);
+
+        // 第三行：发动机 / 排量 / 底盘号 / 驱动 / 变速箱
+        var line3 = string.Join(" ", new[]
+            {
+                string.IsNullOrEmpty(v.EngineModel) ? "" : $"发动机:{v.EngineModel}",
+                string.IsNullOrEmpty(v.DisplacementWithT) ? "" : $"排量:{v.DisplacementWithT}",
+                string.IsNullOrEmpty(v.ChassisCode4) ? "" : $"底盘号:{v.ChassisCode4}",
+                string.IsNullOrEmpty(v.DriveMode) ? "" : $"驱动:{v.DriveMode}",
+                string.IsNullOrEmpty(v.GearboxType) ? "" : $"变速箱:{v.GearboxType}",
+            }.Where(s => !string.IsNullOrEmpty(s)));
+        if (line3.Length > 0) lines.Add(line3);
+
+        // 选中具体分类（Shift 多选，非「全部」）时追加分隔线 + 各分类配件清单
+        var selectedCats = lstPartCategories.SelectedItems.OfType<VinCategoryNavItem>()
+            .Where(i => i.Products.Count > 0 && !i.DisplayName.StartsWith("全部"))
+            .ToList();
+        if (selectedCats.Count > 0)
+        {
+            lines.Add("-------------------------------");
+            for (int i = 0; i < selectedCats.Count; i++)
+            {
+                var item = selectedCats[i];
+
+                // DisplayName 形如 "半轴 (3/5)"，截掉计数后缀取分类名
+                var name = item.DisplayName;
+                var idx = name.LastIndexOf(" (");
+                if (idx > 0) name = name[..idx];
+
+                lines.Add($"*********{name}*********");
+                foreach (var p in item.Products)
+                {
+                    var partLine = string.Join(" ", new[]
+                        {
+                            p.Model ?? "",
+                            p.Name ?? "",
+                            p.InstallationLocation ?? "",
+                        }.Where(s => !string.IsNullOrEmpty(s)));
+                    if (partLine.Length > 0) lines.Add(partLine);
+                }
+                if (i < selectedCats.Count - 1) lines.Add("");   // 分类块之间空行分隔
+            }
+            lines.Add("");
+            lines.Add("『请核实车架号与实车是否一致，适配数据仅供参考，如有差异请及时反馈』");
+        }
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    // ===== 蓝色车架号点击复制 + 悬浮气泡 =====
+
+    /// <summary>点击蓝色车架号：复制 17 位 VIN 并弹出"车架号已复制"悬浮气泡</summary>
+    private void VinLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_currentVin)) return;
+        WinClipboard.SetText(_currentVin);
+        ShowCopyHint(TxtVinInfo, "车架号已复制");
+        e.Handled = true;
+    }
+
+    private System.Windows.Controls.Primitives.Popup? _copyHintPopup;
+    private System.Windows.Threading.DispatcherTimer? _copyHintTimer;
+
+    /// <summary>悬浮气泡提示（复用单例，1.5 秒自动关闭）</summary>
+    private void ShowCopyHint(System.Windows.FrameworkElement target, string text)
+    {
+        if (_copyHintPopup == null)
+        {
+            _copyHintPopup = new System.Windows.Controls.Primitives.Popup
+            {
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
+                AllowsTransparency = true,
+                StaysOpen = true,
+            };
+            var border = new System.Windows.Controls.Border
+            {
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x7D, 0x32)),
+                CornerRadius = new System.Windows.CornerRadius(4),
+                Padding = new System.Windows.Thickness(12, 6, 12, 6),
+            };
+            border.Child = new System.Windows.Controls.TextBlock
+            {
+                Text = text,
+                Foreground = System.Windows.Media.Brushes.White,
+                FontSize = 12,
+            };
+            _copyHintPopup.Child = border;
+            _copyHintTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            _copyHintTimer.Tick += (s, ev) =>
+            {
+                _copyHintTimer!.Stop();
+                _copyHintPopup!.IsOpen = false;
+            };
+        }
+
+        _copyHintPopup.PlacementTarget = target;
+        _copyHintPopup.IsOpen = false;
+        _copyHintPopup.IsOpen = true;
+        _copyHintTimer!.Stop();
+        _copyHintTimer.Start();
     }
 
     #endregion

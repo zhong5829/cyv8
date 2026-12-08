@@ -479,12 +479,21 @@
                 <TextBlock x:Name="TxtVinInfo" FontSize="12" TextWrapping="Wrap" LineHeight="20"/>
             </Border>
 
-            <!-- 统计信息 -->
+            <!-- 统计信息（右侧复制按钮，qp11 v2.2.57 移植：车架号信息+选中分类清单进剪贴板） -->
             <Border Grid.Row="2" Background="White" Padding="12,8" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <TextBlock FontSize="14" FontWeight="Bold" Foreground="#2196F3" VerticalAlignment="Center" Text="配件适配列表"/>
-                    <TextBlock x:Name="txtPartListSummary" FontSize="12" Foreground="#888" Margin="16,0,0,0" VerticalAlignment="Center"/>
-                </StackPanel>
+                    <TextBlock x:Name="txtPartListSummary" Grid.Column="1" FontSize="12" Foreground="#888" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                    <Button x:Name="btnCopyPartList" Grid.Column="2" Content="复制" Click="BtnCopyPartList_Click"
+                            FontSize="12" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Background="#2196F3" Foreground="White" BorderThickness="0" Cursor="Hand"
+                            ToolTip="复制车架号信息与选中分类的配件清单（Shift 多选分类）"/>
+                </Grid>
             </Border>
 
             <!-- 左侧分类导航 + 右侧配件列表 -->
@@ -497,8 +506,10 @@
                 <!-- 左侧分类 -->
                 <Border Grid.Column="0" Background="White" BorderBrush="#E0E0E0" BorderThickness="0,0,1,0">
                     <ListBox x:Name="lstPartCategories" DisplayMemberPath="DisplayName"
+                             SelectionMode="Multiple" PreviewMouseLeftButtonDown="LstPartCategories_PreviewMouseLeftButtonDown"
                              SelectionChanged="LstPartCategories_SelectionChanged"
-                             BorderThickness="0" FontSize="12" Padding="2"/>
+                             BorderThickness="0" FontSize="12" Padding="2"
+                             ToolTip="单击选中单个分类；按住 Shift 单击加入/移出选中（多选）；「全部」为独占项"/>
                 </Border>
 
                 <!-- 右侧配件列表 -->
@@ -506,9 +517,31 @@
                     <ItemsControl x:Name="icPartItems">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="White" CornerRadius="6" BorderBrush="#E0E0E0" BorderThickness="1"
-                                        Margin="0,3" Padding="8">
-                                    <Grid>
+                                <!-- 卡片外观属性必须放 Style Setter（本地属性优先级高于触发器，标题行外观切不过去） -->
+                                <Border CornerRadius="6" Margin="0,3">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="White"/>
+                                            <Setter Property="BorderBrush" Value="#E0E0E0"/>
+                                            <Setter Property="BorderThickness" Value="1"/>
+                                            <Setter Property="Padding" Value="8"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSubHeader}" Value="True">
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Setter Property="BorderThickness" Value="0"/>
+                                                    <Setter Property="Padding" Value="0,4,0,0"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <!-- 合并分类内的小分类标题行（仅伪卡片 IsSubHeader=true 时显示） -->
+                                        <Border Background="#EAF2FB" CornerRadius="4" Padding="10,5"
+                                                Visibility="{Binding IsSubHeader, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding SubHeaderName}" FontSize="12" FontWeight="Bold" Foreground="#1565C0"/>
+                                        </Border>
+                                        <Grid Visibility="{Binding IsSubHeader, Converter={StaticResource InvBoolToVis}}">
+                                        <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="60"/>
                                             <ColumnDefinition Width="*"/>
@@ -615,6 +648,8 @@
                                             </Button>
                                         </StackPanel>
                                     </Grid>
+                                    </Grid>
+                                    </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

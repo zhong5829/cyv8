@@ -810,7 +810,7 @@ public partial class FinanceConfirmViewModel : ObservableObject
     {
         // 旧 __.row72 打印菜单：BAR2 销售单（页1）→ re_sada 票样；BAR1 放行条对调拨（页3）走 re_sada 调拨单
         // 新系统票样统一 SaleTicketDocument（PrintService 支持 docType 取数类型）
-        // 页2 入库确认打印为本次新增（旧 __.row72 页2 无打印分支）——明细五列（用户 2026-12-08 口径），见 PrintInTicketAsync
+        // 页2 入库确认打印为本次新增（旧 __.row72 页2 无打印分支）——明细六列含进价（用户 2026-12-08 口径），见 PrintInTicketAsync
         switch (ActivePage)
         {
             case PageOut when SelectedOut is not null:
@@ -829,7 +829,7 @@ public partial class FinanceConfirmViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 页2 入库单打印（用户 2026-12-08 口径：明细五列 零件编码/零件名/车型/数量/金额 + 供应商/总数量/总金额）：
+    /// 页2 入库单打印（用户 2026-12-08 口径：明细六列 零件编码/零件名/车型/数量/进价/金额 + 供应商/总数量/总金额）：
     /// 取数与明细面板同源（GetInLinesAsync：seano+gyname+indate+isord），金额=数量×人进价，
     /// 供应商并入页眉条件行、合计行追加在明细末尾（通用打印器不支持表尾合计，不动共享组件）。
     /// </summary>
@@ -848,12 +848,13 @@ public partial class FinanceConfirmViewModel : ObservableObject
                 new("Na1", "零件名", 'C', 180),
                 new("Ty", "车型", 'C', 100),
                 new("Amount", "数量", 'N', 60, QueryGridHelper.QtyFormat),
+                new("Iprc", "进价", 'N', 70),
                 new("Je", "金额", 'N', 90),
             };
             var printRows = lines.Select(l => new QueryRow(new Dictionary<string, object?>
             {
                 ["Nno"] = l.Nno, ["Na1"] = l.Na1, ["Ty"] = l.Ty,
-                ["Amount"] = l.Amount, ["Je"] = Math.Round(l.Amount * l.Iprc, 2),
+                ["Amount"] = l.Amount, ["Iprc"] = l.Iprc, ["Je"] = Math.Round(l.Amount * l.Iprc, 2),
             })).ToList();
             printRows.Add(new QueryRow(new Dictionary<string, object?>
             {
@@ -903,7 +904,7 @@ public partial class FinanceConfirmViewModel : ObservableObject
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("入库单明细");
             ws.Cell(1, 1).Value = $"单号：{cno}    供应商：{row.Gyname.Trim()}";
-            string[] heads = ["零件编码", "零件名", "车型", "数量", "金额"];
+            string[] heads = ["零件编码", "零件名", "车型", "数量", "进价", "金额"];
             for (var i = 0; i < heads.Length; i++) ws.Cell(2, i + 1).Value = heads[i];
             ws.Range(2, 1, 2, heads.Length).Style.Font.Bold = true;
             var r = 3;
@@ -913,14 +914,15 @@ public partial class FinanceConfirmViewModel : ObservableObject
                 ws.Cell(r, 2).Value = l.Na1.Trim();
                 ws.Cell(r, 3).Value = l.Ty.Trim();
                 ws.Cell(r, 4).Value = decimal.Truncate(l.Amount);
-                ws.Cell(r, 5).Value = Math.Round(l.Amount * l.Iprc, 2);
+                ws.Cell(r, 5).Value = l.Iprc;
+                ws.Cell(r, 6).Value = Math.Round(l.Amount * l.Iprc, 2);
                 r++;
             }
             ws.Cell(r, 1).Value = "合计";
             ws.Cell(r, 4).Value = lines.Sum(l => decimal.Truncate(l.Amount));
-            ws.Cell(r, 5).Value = Math.Round(lines.Sum(l => l.Amount * l.Iprc), 2);
-            ws.Range(r, 1, r, 5).Style.Font.Bold = true;
-            ws.Columns(1, 5).AdjustToContents();
+            ws.Cell(r, 6).Value = Math.Round(lines.Sum(l => l.Amount * l.Iprc), 2);
+            ws.Range(r, 1, r, 6).Style.Font.Bold = true;
+            ws.Columns(1, 6).AdjustToContents();
             wb.SaveAs(dlg.FileName);
             Message = $"已导出：{dlg.FileName}";
         }
