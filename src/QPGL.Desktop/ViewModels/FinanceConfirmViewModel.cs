@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
+using ClosedXML.Excel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QPGL.Desktop.Services;
@@ -809,10 +810,14 @@ public partial class FinanceConfirmViewModel : ObservableObject
     {
         // 旧 __.row72 打印菜单：BAR2 销售单（页1）→ re_sada 票样；BAR1 放行条对调拨（页3）走 re_sada 调拨单
         // 新系统票样统一 SaleTicketDocument（PrintService 支持 docType 取数类型）
+        // 页2 入库确认打印为本次新增（旧 __.row72 页2 无打印分支）——明细五列（用户 2026-12-08 口径），见 PrintInTicketAsync
         switch (ActivePage)
         {
             case PageOut when SelectedOut is not null:
                 await QPGL.Desktop.Printing.PrintService.PreviewSaleAsync(SelectedOut.Paper.Trim(), OutType.Trim(), ct);
+                break;
+            case PageIn when SelectedIn is not null:
+                await PrintInTicketAsync(ct);
                 break;
             case PageTransfer when SelectedTransfer is not null:
                 await QPGL.Desktop.Printing.PrintService.PreviewSaleAsync(SelectedTransfer.Paper.Trim(), "调拨", ct);
@@ -820,6 +825,108 @@ public partial class FinanceConfirmViewModel : ObservableObject
             default:
                 Message = "本选项卡没有可供打印！";
                 break;
+        }
+    }
+
+    /// <summary>
+    /// 页2 入库单打印（用户 2026-12-08 口径：明细五列 零件编码/零件名/车型/数量/金额 + 供应商/总数量/总金额）：
+    /// 取数与明细面板同源（GetInLinesAsync：seano+gyname+indate+isord），金额=数量×人进价，
+    /// 供应商并入页眉条件行、合计行追加在明细末尾（通用打印器不支持表尾合计，不动共享组件）。
+    /// </summary>
+    private async Task PrintInTicketAsync(CancellationToken ct)
+    {
+        var row = SelectedIn!;
+        var cno = row.Cno.Trim();
+        try
+        {
+            var lines = await Db.FinConfirm.GetInLinesAsync(cno, row.Gyname.Trim(), row.Indate, row.Isord.Trim(), ct);
+            if (lines.Count == 0) { Message = "该入库单没有可打印的明细行！"; return; }
+            var company = await Db.UniversalQuery.GetCompanyNameAsync(ct);
+            var specs = new List<QueryColumnSpec>
+            {
+                new("Nno", "零件编码", 'C', 110),
+                new("Na1", "零件名", 'C', 180),
+                new("Ty", "车型", 'C', 100),
+                new("Amount", "数量", 'N', 60, QueryGridHelper.QtyFormat),
+                new("Je", "金额", 'N', 90),
+            };
+            var printRows = lines.Select(l => new QueryRow(new Dictionary<string, object?>
+            {
+                ["Nno"] = l.Nno, ["Na1"] = l.Na1, ["Ty"] = l.Ty,
+                ["Amount"] = l.Amount, ["Je"] = Math.Round(l.Amount * l.Iprc, 2),
+            })).ToList();
+            printRows.Add(new QueryRow(new Dictionary<string, object?>
+            {
+                ["Nno"] = "合计",
+                ["Amount"] = printRows.Sum(r => r.GetDecimal("Amount")),
+                ["Je"] = printRows.Sum(r => r.GetDecimal("Je")),
+            }));
+            var doc = QPGL.Desktop.Printing.ListPrintDocument.Build(new QPGL.Desktop.Printing.ListPrintRequest
+            {
+                Caption = "入库单",
+                FindText = $"单号:{cno}    供应商:{row.Gyname.Trim()}",
+                Company = company,
+                Operator = AppSession.Operator,
+                Columns = specs,
+                Rows = printRows,
+            });
+            var preview = new Views.PrintPreviewWindow(doc, $"预览 - 入库单 {cno}");
+            preview.ShowDialog();
+        }
+        catch (AppException ex)
+        {
+            Message = ex.Message;
+        }
+    }
+
+    // ── 导出表格（2026-12-08 需求，入库页：选中单据明细导出 xlsx，口径与打印一致） ──
+
+    /// <summary>导出表格：入库页选中单据 → 明细（零件编码/零件名/车型/数量/金额）+ 合计导出 xlsx（ClosedXML，
+    /// 首行=单号+供应商，与打印页眉同口径）。</summary>
+    [RelayCommand]
+    private async Task ExportLinesAsync(CancellationToken ct)
+    {
+        if (ActivePage != PageIn) { Message = "本选项卡暂不支持导出！"; return; }
+        if (SelectedIn is null) { Message = "请先选择单据行！"; return; }
+        var row = SelectedIn;
+        var cno = row.Cno.Trim();
+        try
+        {
+            var lines = await Db.FinConfirm.GetInLinesAsync(cno, row.Gyname.Trim(), row.Indate, row.Isord.Trim(), ct);
+            if (lines.Count == 0) { Message = "该入库单没有可导出的明细行！"; return; }
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Excel文件|*.xlsx",
+                FileName = $"入库单明细_{cno}.xlsx",
+            };
+            if (dlg.ShowDialog() != true) return;
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("入库单明细");
+            ws.Cell(1, 1).Value = $"单号：{cno}    供应商：{row.Gyname.Trim()}";
+            string[] heads = ["零件编码", "零件名", "车型", "数量", "金额"];
+            for (var i = 0; i < heads.Length; i++) ws.Cell(2, i + 1).Value = heads[i];
+            ws.Range(2, 1, 2, heads.Length).Style.Font.Bold = true;
+            var r = 3;
+            foreach (var l in lines)
+            {
+                ws.Cell(r, 1).Value = l.Nno.Trim();
+                ws.Cell(r, 2).Value = l.Na1.Trim();
+                ws.Cell(r, 3).Value = l.Ty.Trim();
+                ws.Cell(r, 4).Value = decimal.Truncate(l.Amount);
+                ws.Cell(r, 5).Value = Math.Round(l.Amount * l.Iprc, 2);
+                r++;
+            }
+            ws.Cell(r, 1).Value = "合计";
+            ws.Cell(r, 4).Value = lines.Sum(l => decimal.Truncate(l.Amount));
+            ws.Cell(r, 5).Value = Math.Round(lines.Sum(l => l.Amount * l.Iprc), 2);
+            ws.Range(r, 1, r, 5).Style.Font.Bold = true;
+            ws.Columns(1, 5).AdjustToContents();
+            wb.SaveAs(dlg.FileName);
+            Message = $"已导出：{dlg.FileName}";
+        }
+        catch (Exception ex)
+        {
+            Message = "导出失败：" + ex.Message;
         }
     }
 
