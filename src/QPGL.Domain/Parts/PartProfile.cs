@@ -35,7 +35,7 @@ public sealed class PartProfileQueryRequest : PagedRequest
     /// <summary>零件号（前缀匹配）。</summary>
     public string? Nno { get; set; }
 
-    /// <summary>名称（包含匹配）。</summary>
+    /// <summary>名称（包含匹配 + tbname0 名称拼音码，开单页名称框同语义）。</summary>
     public string? Na1 { get; set; }
 
     /// <summary>车型（包含匹配）。</summary>

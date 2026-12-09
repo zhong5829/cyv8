@@ -310,8 +310,8 @@ public sealed class PurchaseReturnRepository(SqlConnectionFactory factory, IDocN
     {
         command.Validate();
         var deptTrim = dpm.Trim();
-        // 退货日期（2026-11-04 需求）：写入负数流水 indate，默认当天
-        var today = (command.ReturnDate?.Date) ?? DateTime.Today;
+        // 退货日期（2026-11-04 需求）：写入负数流水 indate，默认当天（2026-12-09 精确到秒）
+        var today = (command.ReturnDate) ?? DateTime.Now;
         var reasonSuffix = string.IsNullOrWhiteSpace(command.ReturnReason) ? "" : $"[退货原因：{command.ReturnReason.Trim()}]";
 
         await using var conn = await factory.OpenAsync(ct);

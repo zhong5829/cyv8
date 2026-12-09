@@ -14,8 +14,12 @@ public interface IPartRepository
     /// includeAttrOnly：补集属性库行（2026-10-29 bug 修复：旧散件入库选件窗直接查 tbprnoty（fr_isto __.row2 L33），
     /// 属性定义新增配件无需「传递到库存」即可搜到；新系统仅查 tbisto 导致新配件搜不到。true 时 UNION tbprnoty
     /// 中本部门无库存行的配件（kcamount=0、iprj/oprc 取属性库价，id=0 无库存行语义）。</summary>
+    /// <param name="factoryNnos">工厂编号映射展开的零件号集合（2026-12-09 需求：编码框输入工厂编号也能查到
+    /// 绑定的配件；调用方内存映射命中时传入，SQL 侧追加 nno IN 条件——不命中不传，保持原执行计划不受影响；
+    /// 快照路径 PartCacheService 自行内存比对）。可空。</param>
     Task<PagedResult<PartItem>> SearchAsync(string dpm, string? cp, string? na1, string? ty, PagedRequest request,
-        string? note = null, bool fillLastIprj = true, string? brand = null, bool includeAttrOnly = false, CancellationToken ct = default);
+        string? note = null, bool fillLastIprj = true, string? brand = null, bool includeAttrOnly = false,
+        IReadOnlyList<string>? factoryNnos = null, CancellationToken ct = default);
 
     /// <summary>多编码查询（2026-10-31 需求）：按内部编号一次性查回多个配件（一行一个编号）。
     /// 默认精准匹配（RTRIM(nno)=编号），Contains=true 时包含匹配（nno LIKE %编号%）。
@@ -127,7 +131,8 @@ public sealed class PartRepository(SqlConnectionFactory factory) : IPartReposito
     }
 
     public async Task<PagedResult<PartItem>> SearchAsync(string dpm, string? cp, string? na1, string? ty, PagedRequest request,
-        string? note = null, bool fillLastIprj = true, string? brand = null, bool includeAttrOnly = false, CancellationToken ct = default)
+        string? note = null, bool fillLastIprj = true, string? brand = null, bool includeAttrOnly = false,
+        IReadOnlyList<string>? factoryNnos = null, CancellationToken ct = default)
     {
         var cpKw = (cp ?? "").Trim();
         var na1Kw = (na1 ?? "").Trim();
@@ -151,7 +156,13 @@ public sealed class PartRepository(SqlConnectionFactory factory) : IPartReposito
         if (hasCp)
         {
             // 编码框：前缀（缺省）/ 包含（首字符 /）
-            conditions.Add(cpContains ? "nno LIKE '%' + @cp + '%'" : "nno LIKE @cp + '%'");
+            // 工厂编号扩展（2026-12-09 需求）：调用方内存映射命中工厂编号时传入映射零件号，
+            // 追加 nno IN 条件（IN 列表逐值索引 seek，不影响正常编码检索的执行计划；未命中不追加）
+            var baseCond = cpContains ? "nno LIKE '%' + @cp + '%'" : "nno LIKE @cp + '%'";
+            if (factoryNnos is { Count: > 0 })
+                conditions.Add($"({baseCond} OR nno IN @factoryNnos)");
+            else
+                conditions.Add(baseCond);
         }
         if (noteKw.Length > 0)
         {
@@ -213,7 +224,12 @@ public sealed class PartRepository(SqlConnectionFactory factory) : IPartReposito
             if (brandKw.Length > 0)
                 attrConditions.Add("rtrim(p.cp) = @brand");
             if (hasCp)
-                attrConditions.Add(cpContains ? "rtrim(p.nno) LIKE '%' + @cp + '%'" : "rtrim(p.nno) LIKE @cp + '%'");
+            {
+                var attrBase = cpContains ? "rtrim(p.nno) LIKE '%' + @cp + '%'" : "rtrim(p.nno) LIKE @cp + '%'";
+                attrConditions.Add(factoryNnos is { Count: > 0 }
+                    ? $"({attrBase} OR rtrim(p.nno) IN @factoryNnos)"
+                    : attrBase);
+            }
             if (noteKw.Length > 0)
                 attrConditions.Add("rtrim(p.note) LIKE '%' + @note + '%'");
             if (na1Kw.Length > 0)
@@ -253,6 +269,7 @@ public sealed class PartRepository(SqlConnectionFactory factory) : IPartReposito
             dpm = new DbString { Value = dpm, IsAnsi = true, Length = 10 },
             brand = brandKw.Length > 0 ? new DbString { Value = brandKw, IsAnsi = false, Length = 20 } : null,
             cp = hasCp ? new DbString { Value = cpWord, IsAnsi = true, Length = 40 } : null,
+            factoryNnos = factoryNnos is { Count: > 0 } ? factoryNnos : null,
             na1 = na1Kw.Length > 0 ? new DbString { Value = na1Kw, IsAnsi = false, Length = 40 } : null,
             ty = tyKw.Length > 0 ? new DbString { Value = tyKw, IsAnsi = false, Length = 40 } : null,
             note = noteKw.Length > 0 ? new DbString { Value = noteKw, IsAnsi = true, Length = 50 } : null,

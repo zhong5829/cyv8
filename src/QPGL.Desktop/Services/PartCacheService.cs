@@ -53,15 +53,60 @@ public static class PartCacheService
     private static int _loading;
     private static DateTime _lastFailAt;
 
+    // 工厂编号映射（2026-12-09 需求：编码框输入工厂编号也能查到绑定的配件，如 NI-6-035 → NI-8-063）。
+    // part_factory_no 表小（几十行），60 秒 TTL 惰性加载；绑定页增删调 Invalidate() 立即失效。
+    private static IReadOnlyDictionary<string, string>? _factoryByNo;   // factory_no → nno（唯一索引 1:1）
+    private static DateTime _factoryLoadedAt;
+    private static readonly TimeSpan FactoryTtl = TimeSpan.FromSeconds(60);
+
     private static readonly ConcurrentDictionary<string, (DateTime At, object Result)> _results = new();
     private static readonly ConcurrentDictionary<string, (List<PartInRecordRow> In, List<PartSaleRecordRow> Sale)> _history = new();
     private static readonly ConcurrentDictionary<string, PickAggregate> _aggs = new();
 
-    /// <summary>清空主数据快照与查询结果缓存（属性保存/入库生效/调价等本地动作后调用；历史区缓存保留）。</summary>
+    /// <summary>清空主数据快照与查询结果缓存（属性保存/入库生效/调价等本地动作后调用；历史区缓存保留）。
+    /// 工厂编号映射同步失效（绑定页增删绑定后调用，编码框工厂编号检索立即生效）。</summary>
     public static void Invalidate()
     {
         _state = null;
+        _factoryByNo = null;
         _results.Clear();
+    }
+
+    /// <summary>工厂编号映射快照（TTL 内复用；失败置空表避免每次重查，60 秒后自动重试）。</summary>
+    private static async Task<IReadOnlyDictionary<string, string>> GetFactoryMapAsync()
+    {
+        if (_factoryByNo is not null && DateTime.Now - _factoryLoadedAt < FactoryTtl) return _factoryByNo;
+        try
+        {
+            var rows = await Db.PartFactoryNo.GetAllAsync();
+            _factoryByNo = rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.FactoryNo) && !string.IsNullOrWhiteSpace(r.Nno))
+                .GroupBy(r => r.FactoryNo.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Nno.Trim(), StringComparer.OrdinalIgnoreCase);
+            _factoryLoadedAt = DateTime.Now;
+        }
+        catch
+        {
+            _factoryByNo ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            _factoryLoadedAt = DateTime.Now;
+        }
+        return _factoryByNo;
+    }
+
+    /// <summary>编码关键词按工厂编号映射展开：命中工厂编号（前缀/包含与编码框语义一致）→ 映射到的零件号集合。</summary>
+    private static async Task<IReadOnlyList<string>> ExpandFactoryNnosAsync(string cpWord, bool contains)
+    {
+        if (cpWord.Length == 0) return [];
+        var map = await GetFactoryMapAsync();
+        var hits = new List<string>();
+        foreach (var kv in map)
+        {
+            var matched = contains
+                ? kv.Key.Contains(cpWord, StringComparison.OrdinalIgnoreCase)
+                : kv.Key.StartsWith(cpWord, StringComparison.OrdinalIgnoreCase);
+            if (matched) hits.Add(kv.Value);
+        }
+        return hits.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     // ---------- 快照装载 ----------
@@ -139,10 +184,17 @@ public static class PartCacheService
         bool includeAttrOnly = false, CancellationToken ct = default)
     {
         LastHint = null;
+        // 编码框工厂编号扩展（2026-12-09 需求）：关键词命中绑定表工厂编号 → 展开为映射零件号集合，
+        // 内存过滤与 DB 直查两条路径都追加匹配；未命中（绝大多数检索）映射为空，行为与原语义完全一致
+        var cpKw = (cp ?? "").Trim();
+        var cpContains = cpKw.StartsWith("/");
+        var cpWord = cpContains ? cpKw[1..].Trim() : cpKw;
+        var factoryNnos = await ExpandFactoryNnosAsync(cpWord, cpContains);
+
         var state = GetState(dpm);
         if (state is not null && string.IsNullOrWhiteSpace(request.Sort))
         {
-            var (items, total) = FilterSale(state, dpm, cp, na1, ty, note, brand, includeAttrOnly, request.Page, request.PageSize);
+            var (items, total) = FilterSale(state, dpm, cp, na1, ty, note, brand, includeAttrOnly, request.Page, request.PageSize, factoryNnos);
             // 库存列始终实时 + 新批次行实时并入（用户 2026-11-04 确认：其他电脑新入库行也要实时可见）：
             // 一次往返带回 本页最新库存 + tbisto 增量水位 + 水位后新批次行，1.5s 超时降级为快照值
             var live = await FetchLiveAsync(state, items, dpm, ct);
@@ -168,7 +220,7 @@ public static class PartCacheService
                         state.Snapshot.AttrRows.AddRange(live.NewAttrRows);
                         state.LastMaxAttrId = live.AttrMaxId;
                     }
-                    (items, total) = FilterSale(state, dpm, cp, na1, ty, note, brand, includeAttrOnly, request.Page, request.PageSize);
+                    (items, total) = FilterSale(state, dpm, cp, na1, ty, note, brand, includeAttrOnly, request.Page, request.PageSize, factoryNnos);
                     ApplyStock(items, live.StockByIds);
                     if (!stockOverflow)
                         ApplyStock(items, live.NewRows.ToDictionary(r => r.id, r => r.kcamount));   // 新行自带新鲜库存
@@ -190,7 +242,7 @@ public static class PartCacheService
             await FillLiveAsync(items2, dpm, fillLastIprj: false, ct);   // 进价回填已含在缓存结果中
             return new PagedResult<PartItem> { Items = items2, Total = cached.Total, Page = cached.Page, PageSize = cached.PageSize };
         }
-        var db = await Db.Parts.SearchAsync(dpm, cp, na1, ty, request, note, fillLastIprj, brand, includeAttrOnly, ct);
+        var db = await Db.Parts.SearchAsync(dpm, cp, na1, ty, request, note, fillLastIprj, brand, includeAttrOnly, factoryNnos, ct);
         _results[key] = (DateTime.Now, db);
         return db;
     }
@@ -226,14 +278,14 @@ public static class PartCacheService
         foreach (var r in state.Snapshot.StockRows)
         {
             if (r.cp.Trim().Equals(brandKw, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!MatchStock(r, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet)) continue;
+            if (!MatchStock(r, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet, [])) continue;   // 跨厂牌计数不含工厂编号扩展
             Add(r.cp);
         }
         foreach (var p in state.Snapshot.AttrRows)
         {
             if (p.Cp.Equals(brandKw, StringComparison.OrdinalIgnoreCase)) continue;
             if (stockKeys.Contains((p.Cp, p.Nno))) continue;   // 属性库补集：本部门无任何库存行
-            if (!MatchAttr(p, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet)) continue;
+            if (!MatchAttr(p, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet, [])) continue;
             Add(p.Cp);
         }
         return counts.Select(kv => (kv.Key, kv.Value)).ToList();
@@ -490,7 +542,8 @@ public static class PartCacheService
     // ---------- 内存过滤（与 SQL 条件逐条对齐） ----------
 
     private static (List<PartItem> Items, int Total) FilterSale(State state, string dpm, string? cp, string? na1,
-        string? ty, string? note, string? brand, bool includeAttrOnly, int page, int pageSize)
+        string? ty, string? note, string? brand, bool includeAttrOnly, int page, int pageSize,
+        IReadOnlyList<string> factoryNnos)
     {
         var cpKw = (cp ?? "").Trim();
         var na1Kw = (na1 ?? "").Trim();
@@ -508,7 +561,7 @@ public static class PartCacheService
         foreach (var r in state.Snapshot.StockRows)
         {
             if (brandKw.Length > 0 && !r.cp.Trim().Equals(brandKw, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!MatchStock(r, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet)) continue;
+            if (!MatchStock(r, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet, factoryNnos)) continue;
             rows.Add((r.cp.Trim(), r.id, new PartItem
             {
                 Id = r.id, Dpm = r.dpm, Cp = r.cp, Nno = r.nno, Na1 = r.na1, Ty = r.ty, Fa = r.fa,
@@ -522,7 +575,7 @@ public static class PartCacheService
             {
                 if (brandKw.Length > 0 && !p.Cp.Equals(brandKw, StringComparison.OrdinalIgnoreCase)) continue;
                 if (stockKeys.Contains((p.Cp, p.Nno))) continue;   // NOT EXISTS：本部门已有库存行不补
-                if (!MatchAttr(p, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet)) continue;
+                if (!MatchAttr(p, cpContains, cpWord, na1Kw, tyKw, noteKw, nameSet, tySet, factoryNnos)) continue;
                 rows.Add((p.Cp, 0, new PartItem
                 {
                     Id = 0, Dpm = dpm, Cp = p.Cp, Nno = p.Nno, Na1 = p.Na1, Ty = p.Ty, Fa = p.Fa,
@@ -550,12 +603,25 @@ public static class PartCacheService
         return (items, total);
     }
 
-    private static bool MatchStock(PartCacheStockRow r, bool cpContains, string cpWord, string na1Kw, string tyKw,
-        string noteKw, HashSet<string>? nameSet, HashSet<string>? tySet)
+    /// <summary>编码框 nno 匹配（直接前缀/包含，或关键词命中工厂编号映射到该行 nno）。空关键词恒真。</summary>
+    private static bool NnoMatch(string nno, bool cpContains, string cpWord, IReadOnlyList<string> factoryNnos)
     {
-        if (cpWord.Length > 0 && !(cpContains
-                ? r.nno.Contains(cpWord, StringComparison.OrdinalIgnoreCase)
-                : r.nno.StartsWith(cpWord, StringComparison.OrdinalIgnoreCase)))
+        if (cpWord.Length == 0) return true;
+        var direct = cpContains
+            ? nno.Contains(cpWord, StringComparison.OrdinalIgnoreCase)
+            : nno.StartsWith(cpWord, StringComparison.OrdinalIgnoreCase);
+        if (direct) return true;
+        if (factoryNnos.Count == 0) return false;
+        var trimmed = nno.Trim();
+        foreach (var mapped in factoryNnos)
+            if (string.Equals(mapped, trimmed, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private static bool MatchStock(PartCacheStockRow r, bool cpContains, string cpWord, string na1Kw, string tyKw,
+        string noteKw, HashSet<string>? nameSet, HashSet<string>? tySet, IReadOnlyList<string> factoryNnos)
+    {
+        if (cpWord.Length > 0 && !NnoMatch(r.nno, cpContains, cpWord, factoryNnos))
             return false;
         if (na1Kw.Length > 0 && !(r.na1.Contains(na1Kw, StringComparison.OrdinalIgnoreCase)
                 || r.nno.Contains(na1Kw, StringComparison.OrdinalIgnoreCase)
@@ -573,12 +639,10 @@ public static class PartCacheService
     }
 
     private static bool MatchAttr(PartCacheAttrRow p, bool cpContains, string cpWord, string na1Kw, string tyKw,
-        string noteKw, HashSet<string>? nameSet, HashSet<string>? tySet)
+        string noteKw, HashSet<string>? nameSet, HashSet<string>? tySet, IReadOnlyList<string> factoryNnos)
     {
         // 属性库补集 SQL 侧均为 rtrim(p.*) 口径（快照已 RTRIM）；Order4 侧 raw nno 前缀语义与 RTRIM 等价（尾随空格）
-        if (cpWord.Length > 0 && !(cpContains
-                ? p.Nno.Contains(cpWord, StringComparison.OrdinalIgnoreCase)
-                : p.Nno.StartsWith(cpWord, StringComparison.OrdinalIgnoreCase)))
+        if (cpWord.Length > 0 && !NnoMatch(p.Nno, cpContains, cpWord, factoryNnos))
             return false;
         if (na1Kw.Length > 0 && !(p.Na1.Contains(na1Kw, StringComparison.OrdinalIgnoreCase)
                 || p.Nno.Contains(na1Kw, StringComparison.OrdinalIgnoreCase)

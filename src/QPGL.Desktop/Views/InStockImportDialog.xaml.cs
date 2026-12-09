@@ -19,6 +19,17 @@ public enum ImportRowStatus
     Duplicate,
     /// <summary>缺零件号/数量无效。</summary>
     MissingRequired,
+    /// <summary>按工厂编号匹配但绑定表无此编号（不导入，需先到「工厂编号绑定」页绑定）。</summary>
+    UnboundFactoryNo,
+}
+
+/// <summary>匹配方式（qp11 ExcelImportDialog 同构：仅两项，无自动模式）。</summary>
+internal enum MatchMode
+{
+    /// <summary>按工厂编号（绑定表）。</summary>
+    FactoryNo = 0,
+    /// <summary>按系统编号（零件号列即 tbprnoty.nno）。</summary>
+    PartNo = 1,
 }
 
 /// <summary>导入预览行（qp11 ImportRowResult 同构）。</summary>
@@ -26,6 +37,10 @@ public sealed class ImportRowResult
 {
     public int RowIndex { get; set; }
     public string? Nno { get; set; }
+    /// <summary>表格原始编号（工厂编号）；按工厂编号匹配成功后 Nno 会规范化为系统零件号。</summary>
+    public string? FactoryNo { get; set; }
+    /// <summary>按工厂编号模式经绑定表映射命中（Nno 已规范化）；未映射行不参与属性库匹配（qp11 严格口径：未绑定标红）。</summary>
+    public bool IsFactoryMapped { get; set; }
     public string? Na1 { get; set; }
     public decimal Qty { get; set; }
     public decimal Iprj { get; set; }
@@ -66,12 +81,21 @@ public partial class InStockImportDialog : Window
     /// <summary>进行中的预览匹配任务（导入前必须等它完成，否则命中行拿不到 MatchedProfile）。</summary>
     private System.Threading.Tasks.Task? _previewTask;
 
+    /// <summary>工厂编号 → 系统零件号 映射（part_factory_no 快照，每次预览刷新时重新加载保持最新）。</summary>
+    private Dictionary<string, string> _factoryNoMap = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>当前匹配方式（默认按工厂编号，qp11 语义）。</summary>
+    private MatchMode CurrentMatchMode => (MatchMode)Math.Max(0, CmbMatchMode.SelectedIndex);
+
     /// <summary>确认后的有效行（DialogResult=true 时有效）。</summary>
     public List<ImportRowResult> ImportedRows { get; private set; } = [];
 
     public InStockImportDialog()
     {
         InitializeComponent();
+        CmbMatchMode.Items.Add("按工厂编号");
+        CmbMatchMode.Items.Add("按系统编号");
+        CmbMatchMode.SelectedIndex = 0;   // 默认按工厂编号（qp11 语义）
     }
 
     private void ShowLoading(string message)
@@ -198,13 +222,29 @@ public partial class InStockImportDialog : Window
 
     private void Mapping_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshPreview();
 
+    private void CmbMatchMode_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshPreview();
+
     /// <summary>
-    /// 预览构建（qp11 RefreshPreview 同构）：映射取数 → 校验（缺零件号/数量≤0）→ 重复标注 →
-    /// 属性库匹配（qp11 _allParts 匹配语义；这里按零件号批量查 tbprnoty）。
+    /// 预览构建（qp11 RefreshPreview 同构）：映射取数 → 校验（缺零件号/数量≤0）→ 工厂编号规范化 →
+    /// 重复标注 → 属性库匹配（按零件号批量查 tbprnoty）。
     /// </summary>
     private async System.Threading.Tasks.Task RefreshPreviewAsync()
     {
         if (_parseResult is null || _parseResult.Headers.Count == 0) return;
+
+        // 加载绑定映射快照（工厂编号→系统零件号；每次刷新重取保持与绑定页一致）
+        try
+        {
+            var bindings = await Db.PartFactoryNo.GetAllAsync();
+            _factoryNoMap = bindings
+                .Where(b => !string.IsNullOrWhiteSpace(b.FactoryNo) && !string.IsNullOrWhiteSpace(b.Nno))
+                .GroupBy(b => b.FactoryNo.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Nno.Trim(), StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            _factoryNoMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
 
         var rows = BuildPreviewRows();
         // 批量查属性库（按零件号）
@@ -224,6 +264,15 @@ public partial class InStockImportDialog : Window
         foreach (var item in rows)
         {
             if (item.Status != ImportRowStatus.Exists && item.Status != ImportRowStatus.NewPart) continue;
+
+            // 严格口径（qp11 §6.4）：按工厂编号模式只按绑定表匹配，未绑定标红人工处理
+            if (CurrentMatchMode == MatchMode.FactoryNo && !item.IsFactoryMapped)
+            {
+                item.Status = ImportRowStatus.UnboundFactoryNo;
+                item.StatusText = "✗ 工厂编号未绑定";
+                continue;
+            }
+
             var key = item.Nno!.Trim();
             if (byNno.TryGetValue(key, out var pf))
             {
@@ -234,7 +283,14 @@ public partial class InStockImportDialog : Window
                 if (string.IsNullOrWhiteSpace(item.Ty)) item.Ty = pf.Ty;
                 if (item.Iprj == 0) item.Iprj = pf.Iprj;
                 item.Status = ImportRowStatus.Exists;
-                item.StatusText = "✓ 已存在";
+                // 状态文案区分匹配来源（qp11 同构：经工厂编号映射命中的行标注来源）
+                item.StatusText = item.IsFactoryMapped ? "✓ 已存在(工厂编号匹配)" : "✓ 已存在";
+            }
+            else if (CurrentMatchMode == MatchMode.FactoryNo)
+            {
+                // ★ 按工厂编号模式：绑定表无此编号不自动新增，标红人工处理（qp11 UnboundFactoryNo 语义）
+                item.Status = ImportRowStatus.UnboundFactoryNo;
+                item.StatusText = "✗ 工厂编号未绑定";
             }
             else
             {
@@ -251,8 +307,13 @@ public partial class InStockImportDialog : Window
         var dupCount = _previewData.Count(r => r.Status == ImportRowStatus.Duplicate);
         var newCount = _previewData.Count(r => r.Status == ImportRowStatus.NewPart);
         var missingCount = _previewData.Count(r => r.Status == ImportRowStatus.MissingRequired);
+        var unboundCount = _previewData.Count(r => r.Status == ImportRowStatus.UnboundFactoryNo);
 
-        TxtStats.Text = $"总计 {_previewData.Count} 行 | ✓已存在 {existsCount} 个 | ⚠重复 {dupCount} 个 | ✗新配件 {newCount} 个(生效时自动建档) | ✗无效 {missingCount} 个";
+        var stats = $"总计 {_previewData.Count} 行 | ✓已存在 {existsCount} 个 | ⚠重复 {dupCount} 个";
+        if (newCount > 0) stats += $" | ✗新配件 {newCount} 个(生效时自动建档)";
+        if (unboundCount > 0) stats += $" | ✗工厂编号未绑定 {unboundCount} 个";
+        stats += $" | ✗无效 {missingCount} 个";
+        TxtStats.Text = stats;
         BtnImport.IsEnabled = _previewData.Any(r => r.Status is ImportRowStatus.Exists or ImportRowStatus.NewPart or ImportRowStatus.Duplicate);
     }
 
@@ -303,6 +364,18 @@ public partial class InStockImportDialog : Window
                 continue;
             }
 
+            // ★ 工厂编号规范化（必须在表内去重之前，qp11 移植要点）：
+            //   绑定表命中 → Nno 还原为系统零件号。之后明细区、入库生效、打印全链路显示系统零件号，
+            //   工厂编号只作匹配桥梁；不同工厂编号指向同一零件号也能正确合并数量。
+            //   严格口径（qp11 §6.4）：工厂编号模式只认绑定表——未映射行不参与属性库匹配，统一标红。
+            item.FactoryNo = item.Nno;
+            if (CurrentMatchMode == MatchMode.FactoryNo
+                && _factoryNoMap.TryGetValue(item.Nno!.Trim(), out var mappedNno))
+            {
+                item.IsFactoryMapped = true;
+                item.Nno = mappedNno;
+            }
+
             var partNoKey = item.Nno.Trim().ToUpperInvariant();
             if (seenPartNos.TryGetValue(partNoKey, out var seen))
             {
@@ -338,6 +411,7 @@ public partial class InStockImportDialog : Window
             ImportRowStatus.NewPart => new SolidColorBrush(Color.FromArgb(40, 0, 100, 255)),
             ImportRowStatus.Duplicate => new SolidColorBrush(Color.FromArgb(40, 255, 165, 0)),
             ImportRowStatus.MissingRequired => new SolidColorBrush(Color.FromArgb(50, 255, 0, 0)),
+            ImportRowStatus.UnboundFactoryNo => new SolidColorBrush(Color.FromArgb(50, 255, 0, 0)),
             _ => Brushes.Transparent,
         };
     }
@@ -416,9 +490,28 @@ public partial class InStockImportDialog : Window
         }
 
         var invalidItems = _previewData.Where(r => r.Status == ImportRowStatus.MissingRequired).ToList();
-        if (invalidItems.Count > 0)
+
+        // 按工厂编号模式：仍为新配件的行（含重复行合并后未命中的）不自动建档 → 标记未绑定并剔除
+        var unboundItems = _previewData.Where(r => r.Status == ImportRowStatus.UnboundFactoryNo).ToList();
+        if (CurrentMatchMode == MatchMode.FactoryNo)
         {
-            var msg = $"有 {invalidItems.Count} 行数据无效（缺零件号或数量≤0），将跳过这些行。\n\n确认导入 {validItems.Count} 条有效数据？";
+            foreach (var r in validItems.Where(r => r.Status == ImportRowStatus.NewPart).ToList())
+            {
+                r.Status = ImportRowStatus.UnboundFactoryNo;
+                r.StatusText = "✗ 工厂编号未绑定";
+                unboundItems.Add(r);
+            }
+            validItems.RemoveAll(r => r.Status == ImportRowStatus.UnboundFactoryNo);
+        }
+
+        var msg = "";
+        if (invalidItems.Count > 0)
+            msg += $"有 {invalidItems.Count} 行数据无效（缺零件号或数量≤0），将跳过这些行。\n\n";
+        if (unboundItems.Count > 0)
+            msg += $"有 {unboundItems.Count} 行工厂编号未绑定（可在「系统管理 → 工厂编号绑定」页绑定后重新导入），将跳过这些行。\n\n";
+        if (msg.Length > 0)
+        {
+            msg += $"确认导入 {validItems.Count} 条有效数据？";
             if (MessageBox.Show(msg, "确认", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
         }

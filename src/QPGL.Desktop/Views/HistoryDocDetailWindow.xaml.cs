@@ -20,6 +20,9 @@ public partial class HistoryDocDetailWindow : Window
         TxtHeader.Text = title;
         SalesGrid.ItemsSource = lines;
         SalesPanel.Visibility = Visibility.Visible;
+        // 合计（2026-12-09 需求）：数量与实收金额汇总
+        TxtSalesFooter.Text = $"合计数量：{lines.Sum(l => l.Ckamount):0.##}    合计实收金额：{lines.Sum(l => l.OprctTotal):N2}";
+        TxtSalesFooter.Visibility = Visibility.Visible;
     }
 
     /// <summary>入库单明细（tbistoed 按进货单号）。</summary>
@@ -31,6 +34,9 @@ public partial class HistoryDocDetailWindow : Window
         TxtHeader.Text = title;
         PurchaseGrid.ItemsSource = rows;
         PurchasePanel.Visibility = Visibility.Visible;
+        // 合计（2026-12-09 需求）：数量与金额（Σ数量×进价不含税）汇总
+        TxtPurchaseFooter.Text = $"合计数量：{rows.Sum(r => r.Qty):0.##}    合计金额(进价不含税)：{rows.Sum(r => r.Qty * r.Iprc):N2}";
+        TxtPurchaseFooter.Visibility = Visibility.Visible;
     }
 
     /// <summary>Esc 关闭（2026-10-31 需求）。必须标记已处理并延迟到输入处理结束后再关闭：

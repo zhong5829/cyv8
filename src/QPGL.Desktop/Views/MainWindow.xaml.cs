@@ -197,6 +197,12 @@ public partial class MainWindow : Window
         _vm.OpenTab("labelPrint", "标签打印", () => new LabelPrintControl());
     }
 
+    /// <summary>系统管理(S) → 工厂编号绑定（qp11 复刻：维护工厂发货表格编号 ↔ 零件号绑定，以标签页打开）。</summary>
+    private void OpenFactoryNoBind_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.OpenTab("factoryNoBind", "工厂编号绑定", () => new PartFactoryNoControl());
+    }
+
     /// <summary>系统管理(S) → VIN 查询（qp11 复刻：VIN 解码 + 318car/品秀 适配配件查询）。</summary>
     private void OpenVinQuery_Click(object sender, RoutedEventArgs e)
     {

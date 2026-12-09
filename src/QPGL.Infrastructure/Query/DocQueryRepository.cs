@@ -241,6 +241,7 @@ public sealed class DocQueryRepository(SqlConnectionFactory factory) : IDocQuery
         var cmd = new CommandDefinition(
             $"""
             SELECT c.id, c.kcid, c.cp, c.nno, c.na1, c.ckamount, c.oprc, c.oprct,
+                   c.outdate,
                    CAST(c.oprct * (100 - c.yhl) / 100 AS numeric(12,2)) AS yhloprct,
                    CAST(c.oprct * c.ckamount AS numeric(12,2)) AS oprctTotal,
                    CAST(c.oprct * c.ckamount * (100 - c.yhl) / 100 AS numeric(12,2)) AS yhloprctTotal,

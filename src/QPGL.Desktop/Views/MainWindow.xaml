@@ -150,6 +150,7 @@
                     <MenuItem Header="修改密码" Command="{Binding NotImplementedCommand}"/>
                     <MenuItem Header="打印设置（票头/票尾）" Click="OpenPrintSettings_Click"/>
                     <MenuItem Header="标签打印" Click="OpenLabelPrint_Click" ToolTip="配件标签打印（qp11 复刻）：三条件查询 + 模板编辑 + Code128 条码 + 批量打印"/>
+                    <MenuItem Header="工厂编号绑定" Click="OpenFactoryNoBind_Click" ToolTip="维护工厂发货表格编号与配件（零件号）的绑定关系；散件入库表格导入按工厂编号匹配配件（qp11 复刻）"/>
                     <Separator/>
                     <MenuItem Header="VIN 查询" Click="OpenVinQuery_Click" ToolTip="VIN 解码 + 318car/品秀 适配配件查询（qp11 复刻）"/>
                     <Separator/>

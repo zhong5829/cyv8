@@ -116,6 +116,11 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
     private string? _currentVin;
     private VinDecodeResult? _currentVehicleInfo;
 
+    // 适配页当前展示的车架号/车型（来自对应结果消息，可能与最后一次查询不同——
+    // 打开历史结果气泡时二者会不一致，复制/点击复制必须用展示值而非最新查询值；qp11 bug 修复移植 2026-12-08）
+    private string? _displayedVin;
+    private VinDecodeResult? _displayedVehicleInfo;
+
     // 车架号信息区文字刷（标签灰 / 值深色 / 车架号链接蓝，冻结静态复用）
     private static readonly System.Windows.Media.Brush InfoLabelBrush = CreateFrozenBrush(0x88, 0x88, 0x88);
     private static readonly System.Windows.Media.Brush InfoValueBrush = CreateFrozenBrush(0x33, 0x33, 0x33);
@@ -554,10 +559,15 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             _currentVehicleInfo = vehicleInfo;
 
             // 2026-12-05 修正（取代 2026-11-01「查询成功即自动打开」口径）：VIN 窗口内手动发送车架号
-            // 只进会话气泡，点结果卡片「配件汇总」再进适配页；仅外部发送（QueryFromExternal）成功后自动直开
+            // 只进会话气泡，点结果卡片「配件汇总」再进适配页；仅外部发送（QueryFromExternal）成功后自动直开。
+            // qp11 bug 修复移植：停留在旧适配页时查询结束自动切换到新结果（按最新查询归属传参）
             if (autoOpenPartList && allCategories.Count > 0)
             {
-                ShowPartListView(allCategories);
+                ShowPartListView(allCategories, vin, vehicleInfo);
+            }
+            else
+            {
+                SyncPartListViewAfterQuery(allCategories);
             }
         }
         catch (Exception ex)
@@ -640,12 +650,17 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
             allCategories = MergeDisplayCategories(allCategories);   // 适配页分类合并（仅展示层，qp11 v2.2.57 移植）
             await _localMatchService.EnrichWithLocalDataAsync(allCategories.SelectMany(c => c.Products), null);
 
+            // 编号搜索不依赖车架号，先清空再切页/发消息，避免适配页顶部残留上一个车架号的车型信息（qp11 bug 修复移植）
+            _currentVin = null;
+            _currentVehicleInfo = null;
+
             Messages.Add(new VinChatMessage
             {
                 IsUser = false,
                 SearchKeyword = keyword,
                 PartCategories = allCategories
             });
+            SyncPartListViewAfterQuery(allCategories);
 
             if (_vinService is CompositeVinQueryService composite && composite.LastQueryErrors.Count > 0)
             {
@@ -653,9 +668,6 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
                 Messages.Add(new VinChatMessage { IsUser = false, Text = "部分数据源查询异常: " + string.Join("; ", errorParts) });
                 RefreshSourceLoginStatus();
             }
-
-            _currentVin = null;
-            _currentVehicleInfo = null;
         }
         catch (Exception ex)
         {
@@ -815,13 +827,27 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
         if (sender is not FrameworkElement fe) return;
         var msg = fe.DataContext as VinChatMessage;
         if (msg?.PartCategories == null || msg.PartCategories.Count == 0) return;
-        ShowPartListView(msg.PartCategories);
+        // 入口一：点击聊天流里的结果气泡打开适配页——用消息自带归属（修复切换车架号后顶部信息串车）
+        ShowPartListView(msg.PartCategories, msg.Vin, msg.VehicleInfo);
     }
 
-    private void ShowPartListView(List<VinPartCategoryGroup> categories)
+    /// <summary>入口二：查询结束后停留在旧适配页时自动切换——用最新查询归属（qp11 bug 修复移植）。</summary>
+    private void SyncPartListViewAfterQuery(List<VinPartCategoryGroup>? categories)
+    {
+        if (!_isShowingPartList) return;
+        BackToChatView();
+        if (categories != null && categories.Count > 0)
+            ShowPartListView(categories, _currentVin, _currentVehicleInfo);
+    }
+
+    /// <summary>打开适配列表页。归属（vin/vehicleInfo）必须由调用方传入——点击历史气泡时用消息自带归属，
+    /// 查询后切页用最新查询归属；适配页顶部信息与复制输出永远跟随当前展示列表的归属（qp11 bug 修复移植）。</summary>
+    private void ShowPartListView(List<VinPartCategoryGroup> categories, string? vin, VinDecodeResult? vehicleInfo)
     {
         _currentPartCategories = categories;
         _isShowingPartList = true;
+        _displayedVin = vin;
+        _displayedVehicleInfo = vehicleInfo;
 
         var all = categories.SelectMany(c => c.Products).ToList();
         var allMatched = all.Count(p => p.IsLocalMatched);
@@ -845,16 +871,17 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
         txtPartListSummary.Text = $"共 {all.Count} 个配件，已匹配 {allMatched} 个本地库存";
         // 复制按钮仅在 VIN 查询结果页显示（编号搜索无车架号信息可复制，qp11 v2.2.57 移植）
-        btnCopyPartList.Visibility = string.IsNullOrEmpty(_currentVin) ? Visibility.Collapsed : Visibility.Visible;
+        btnCopyPartList.Visibility = string.IsNullOrEmpty(vin) ? Visibility.Collapsed : Visibility.Visible;
         UpdateVinInfoBar();
         partListPanel.Visibility = Visibility.Visible;
     }
 
-    /// <summary>适配页顶部车架号信息区（2026-12-05 需求）：显示本次查询的 VIN 解码信息；
-    /// 编号搜索无车型上下文（_currentVehicleInfo=null）时整区隐藏。</summary>
+    /// <summary>适配页顶部车架号信息区（2026-12-05 需求）：显示当前展示适配列表归属的 VIN 解码信息
+    /// （取 _displayedVehicleInfo 而非最后一次查询——qp11 bug 修复移植：切换车架号/打开历史气泡时不再串车）；
+    /// 编号搜索无车型上下文时整区隐藏。</summary>
     private void UpdateVinInfoBar()
     {
-        var vi = _currentVehicleInfo;
+        var vi = _displayedVehicleInfo;
         if (vi == null)
         {
             vinInfoBar.Visibility = Visibility.Collapsed;
@@ -1147,6 +1174,28 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
     // ===== 复制按钮（车架号信息 + 选中分类清单，Win32 剪贴板） =====
 
+    /// <summary>
+    /// 组装完整车型名：品牌 + 系列/车型去重（qp11 bug 修复移植）。车型(Models)已包含系列(Series)时只显示车型，
+    /// 避免出现「广汽埃安 Aion Aion S PLUS」这类重复；车型为空回退系列。
+    /// </summary>
+    private static string BuildVehicleDisplayName(VinDecodeResult v)
+    {
+        var series = v.Series ?? "";
+        var models = v.Models ?? "";
+
+        var modelPart = models;
+        if (string.IsNullOrEmpty(modelPart))
+        {
+            modelPart = series;
+        }
+        else if (!string.IsNullOrEmpty(series) && !models.StartsWith(series, StringComparison.Ordinal))
+        {
+            modelPart = series + models;
+        }
+
+        return $"{v.Brand}{modelPart}";
+    }
+
     /// <summary>复制按钮：Win32 剪贴板复制车架号信息 + 当前选中分类的配件清单</summary>
     private void BtnCopyPartList_Click(object sender, RoutedEventArgs e)
     {
@@ -1167,19 +1216,18 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// 组装复制文本：车架号信息三行 + 分隔线 + 选中分类的配件清单（选「全部」时仅车架号信息）。
-    /// 空字段自动省略。
+    /// 空字段自动省略。车架号/车型信息取适配页当前展示的归属（_displayedVin/_displayedVehicleInfo）。
     /// </summary>
     private string? BuildCopyText()
     {
-        if (_currentVehicleInfo is not VinDecodeResult v || string.IsNullOrEmpty(_currentVin)) return null;
+        if (_displayedVehicleInfo is not VinDecodeResult v || string.IsNullOrEmpty(_displayedVin)) return null;
 
-        var lines = new List<string> { $"车架号:{_currentVin}" };
+        var lines = new List<string> { $"车架号:{_displayedVin}" };
 
-        // 第二行：品牌系列 + 年款
-        var brandSeries = $"{v.Brand}{v.Series}";
+        // 第二行：完整车型名（品牌+系列/车型去重，修复 Aion S PLUS 只显示 Aion 的缺失）+ 年款
         var line2 = string.Join(" ", new[]
             {
-                brandSeries,
+                BuildVehicleDisplayName(v),
                 string.IsNullOrEmpty(v.YearRange) ? "" : $"年款:{v.YearRange}",
             }.Where(s => !string.IsNullOrEmpty(s)));
         if (line2.Length > 0) lines.Add(line2);
@@ -1233,11 +1281,12 @@ public partial class VinQueryWindow : Window, INotifyPropertyChanged
 
     // ===== 蓝色车架号点击复制 + 悬浮气泡 =====
 
-    /// <summary>点击蓝色车架号：复制 17 位 VIN 并弹出"车架号已复制"悬浮气泡</summary>
+    /// <summary>点击蓝色车架号：复制 17 位 VIN 并弹出"车架号已复制"悬浮气泡。
+    /// 复制的是适配页当前展示的车架号（_displayedVin）——打开历史结果气泡时不能复制成最后一次查询的值。</summary>
     private void VinLink_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(_currentVin)) return;
-        WinClipboard.SetText(_currentVin);
+        if (string.IsNullOrEmpty(_displayedVin)) return;
+        WinClipboard.SetText(_displayedVin);
         ShowCopyHint(TxtVinInfo, "车架号已复制");
         e.Handled = true;
     }

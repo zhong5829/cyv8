@@ -95,6 +95,14 @@ public partial class App : Application
             return;
         }
 
+        // 工厂编号绑定表预热（qp11 PartFactoryNo 同构）：EnsureTable 惰性兜底，
+        // 此处提前建表省首次访问往返；失败仅记日志不阻塞启动，首次使用自动重试
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            try { await Db.PartFactoryNo.EnsureTableAsync(); }
+            catch (Exception ex) { QPGL.Infrastructure.DebugLog.Log($"[PartFactoryNo] 启动建表失败: {ex.Message}"); }
+        });
+
         // VIN 查询组装（qp11 迁移）：appsettings.json 的 VinQuery/Pinxiu 配置段；
         // 失败静默不阻断主流程（菜单入口处有兜底提示）。
         try

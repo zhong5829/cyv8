@@ -68,7 +68,7 @@ public sealed class InStockRepository(SqlConnectionFactory factory, Parts.IDmSer
     {
         command.Validate();
         var deptTrim = dept.Trim();
-        var today = DateTime.Today;
+        var today = DateTime.Now;   // 2026-12-09 入库时间精确到秒（2 天重入校验用 .Date 比较，不受影响）
 
         // 取号（旧 X__.row212 L110-123 / _L_.row165 L238-270）：
         // tbsysset「是否自动合同号」关（本部署语义）→ 生效时 GETNEWDH(1,'散件入库单','tbistoed','cno') 自动取号；
@@ -342,7 +342,7 @@ public sealed class InStockRepository(SqlConnectionFactory factory, Parts.IDmSer
     public async Task<InStockDraftSaveResult> SaveDraftAsync(InStockDraftSaveCommand command, string dept, string per, CancellationToken ct = default)
     {
         var deptTrim = dept.Trim();
-        var today = DateTime.Today;
+        var today = DateTime.Now;   // 2026-12-09 暂存时间精确到秒（恢复列表按日期显示，不受影响）
         var cno = (command.Cno ?? "").Trim();
 
         await using var conn = await factory.OpenAsync(ct);

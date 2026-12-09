@@ -35,11 +35,22 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <TextBlock Text="工作表:" VerticalAlignment="Center" Margin="2"/>
                 <ComboBox Grid.Column="1" x:Name="CmbSheet" Margin="2" SelectionChanged="CmbSheet_SelectionChanged"/>
                 <TextBlock Grid.Column="2" Text="起始行:" VerticalAlignment="Center" Margin="8,2,2,2"/>
                 <TextBox Grid.Column="3" x:Name="TxtStartRow" Text="2" Margin="2" VerticalContentAlignment="Center" TextChanged="TxtStartRow_TextChanged"/>
                 <TextBlock Grid.Column="4" Text="(跳过表头)" VerticalAlignment="Center" Margin="4,2"/>
+
+                <!-- 匹配方式：零件号列与配件档案的匹配依据（qp11 ExcelImportDialog 同构，无自动模式） -->
+                <TextBlock Grid.Row="1" Text="匹配方式:" VerticalAlignment="Center" Margin="2"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CmbMatchMode" Margin="2" Width="140" HorizontalAlignment="Left"
+                          SelectionChanged="CmbMatchMode_SelectionChanged"
+                          ToolTip="按工厂编号：零件号列为工厂发货表格编号，经绑定关系匹配配件，未绑定的行标红需先到「工厂编号绑定」页绑定；按系统编号：零件号列即库内零件号，未命中自动建档"/>
+                <TextBlock Grid.Row="1" Grid.Column="4" Text="（工厂编号未绑定不自动建档，标红人工处理）" VerticalAlignment="Center" Margin="4,2" Foreground="#888"/>
             </Grid>
         </GroupBox>
 
@@ -87,6 +98,7 @@
                   LoadingRow="DgPreview_LoadingRow">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="行号" Width="45" Binding="{Binding RowIndex}"/>
+                <DataGridTextColumn Header="工厂编号" Width="90" Binding="{Binding FactoryNo}"/>
                 <DataGridTextColumn Header="零件号" Width="110" Binding="{Binding Nno}"/>
                 <DataGridTextColumn Header="名称" Width="150" Binding="{Binding Na1}"/>
                 <DataGridTextColumn Header="数量" Width="60" Binding="{Binding Qty, Converter={StaticResource QtyInt}}"/>
