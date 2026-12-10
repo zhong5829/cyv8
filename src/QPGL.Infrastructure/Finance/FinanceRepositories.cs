@@ -1856,7 +1856,7 @@ public sealed class LszRepository(SqlConnectionFactory factory) : ILszRepository
                        SUM(oprct * ckamount * (100 - yhl) / 100.0) AS jine,
                        RTRIM(ISNULL(gname,'')) gname, RTRIM(ISNULL(guno,'')) guno
                 FROM tbsada WITH (NOLOCK)
-                WHERE outdate >= @d1 AND outdate < DATEADD(DAY, 1, @d2) AND type IN (N'销售', N'历史')
+                WHERE outdate >= @d1 AND outdate <= @d2 AND type IN (N'销售', N'历史')
                   AND guno <> N'汇款' AND guno <> N'托收' AND guno <> N'挂帐'
                   AND paper NOT IN (SELECT paper FROM tblsz WITH (NOLOCK))
                 GROUP BY outdate, paper, gname, guno
@@ -1874,7 +1874,7 @@ public sealed class LszRepository(SqlConnectionFactory factory) : ILszRepository
                    ROUND(SUM({iprcCol} * jkamount), 2) AS jine,
                    RTRIM(ISNULL(gyname,'')) AS gname, RTRIM(ISNULL(fkfs,'')) AS guno
             FROM tbistoed WITH (NOLOCK)
-            WHERE indate >= @d1 AND indate < DATEADD(DAY, 1, @d2) AND type IN (N'入库', N'历史')
+            WHERE indate >= @d1 AND indate <= @d2 AND type IN (N'入库', N'历史')
               AND fkfs <> N'挂帐'
               AND cno NOT IN (SELECT paper FROM tblsz WITH (NOLOCK))
             GROUP BY indate, cno, gyname, fkfs

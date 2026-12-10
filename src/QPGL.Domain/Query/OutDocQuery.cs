@@ -102,7 +102,6 @@ public sealed class OutDocLine
     public string Cp { get; set; } = "";
     public string Nno { get; set; } = "";
     public string Na1 { get; set; } = "";
-    public DateTime OutDate { get; set; }   // 出库时间（tbsada.outdate，2026-12-09 需求：明细时间精确到秒）
     public decimal Ckamount { get; set; }
     public decimal Oprc { get; set; }
     public decimal Oprct { get; set; }

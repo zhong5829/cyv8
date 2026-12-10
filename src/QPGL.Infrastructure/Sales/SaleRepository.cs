@@ -107,8 +107,9 @@ public sealed class SaleRepository(SqlConnectionFactory factory, IDocNoService d
             }
 
             var outdate = isUpdate
-                ? editOutdate ?? DateTime.Now          // 改单保留原单出库时间（2026-10-30 修复；2026-12-09 时间精确到秒：原值带时间则保留）
-                : DateTime.Now;                        // 生效时间精确到秒（2026-12-09 需求；按日过滤查询均为 >= 当日 AND < 次日 半开区间，兼容）
+                ? editOutdate?.Date ?? DateTime.Today   // 改单保留原单出库日期（2026-10-30 修复）
+                : DateTime.Today;                       // **必须只写日期**（2026-12-10 回退）：老系统按 outdate<=当日零点 过滤，
+                                                        // 带时分秒的值会被老软件漏读——2026-12-09 精确到秒方案已废弃
             var gno = (command.Gno ?? "").Trim();
             var gname = (command.Gname ?? "").Trim();
 
@@ -553,15 +554,12 @@ public sealed class SaleRepository(SqlConnectionFactory factory, IDocNoService d
             }
 
             // 单头 9 列 UPDATE（row298 L284：WHERE paper 仅此一条件，照抄）
-            // outdate 时间精确到秒（2026-12-09）：开单生效已写 DateTime.Now，确认弹窗 DatePicker 只有日期
-            // （00:00:00），直接覆盖会把时分秒抹掉 → DATEADD 只平移日期部分，保留单据原时分秒
+            // outdate 只写日期（2026-12-10 回退精确时间：老系统按 outdate<=当日零点 过滤，带时分会漏读）
             await conn.ExecuteAsync(new CommandDefinition(
                 """
                 UPDATE tbsada
                 SET gno = @gno, gname = @gname, pno = @pno, t_mode = @tmode, yhl = @yhl,
-                    guno = @guno,
-                    outdate = DATEADD(DAY, DATEDIFF(DAY, outdate, @outdate), outdate),
-                    jzdate = @jzdate, remark = @remark
+                    guno = @guno, outdate = @outdate, jzdate = @jzdate, remark = @remark
                 WHERE paper = @paper
                 """,
                 new
@@ -696,7 +694,7 @@ public sealed class SaleRepository(SqlConnectionFactory factory, IDocNoService d
             }
 
             // INSERT SELECT（row53 销售转报价列集同构反向；急件变换仅 OPTION3 对不足行）
-            var outdate = DateTime.Now;   // 2026-12-09 时间精确到秒
+            var outdate = DateTime.Today;   // 只写日期（老系统兼容，2026-12-10 回退精确时间）
             var converted = command.Option switch
             {
                 1 => await conn.ExecuteScalarAsync<int>(new CommandDefinition($"""
@@ -948,7 +946,7 @@ public sealed class SaleRepository(SqlConnectionFactory factory, IDocNoService d
                     newpaper = Ansi(newPaper, 10),
                     oldpaper = Ansi(oldPaper, 10),
                     note = Ansi(note, 250),
-                    outdate = DateTime.Now,            // P_RQ（2026-12-09 时间精确到秒）
+                    outdate = DateTime.Today,          // P_RQ（只写日期，老系统兼容）
                     fromtype = Ansi(fromType),
                 },
                 transaction: tx, cancellationToken: ct));

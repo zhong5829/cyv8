@@ -235,7 +235,7 @@ public sealed class OrderInRepository(SqlConnectionFactory factory, IDocNoServic
                         iprj = o.iprj, iprc = o.iprc, oprc = o.oprc, oprb = o.oprb,
                         posi = Ansi(posi ?? "", 10), depotno = Ansi(cmd.Depotno, 10), cp = Ansi(cp, 10),
                         fkfs = Ansi(o.fkfs, 10), gyname = Ansi(o.gyname, 60), unit = Ansi(o.unit, 4),
-                        dc = Ansi(o.dc, 8), note = Ansi(o.note, 100), indate = DateTime.Now,
+                        dc = Ansi(o.dc, 8), note = Ansi(o.note, 100), indate = DateTime.Today,
                         per = Ansi(per, 6), orno = Ansi(o.orno, 14), dpm = Ansi(dpm, 10),
                     },
                     transaction: tx, cancellationToken: ct));
@@ -279,7 +279,7 @@ public sealed class OrderInRepository(SqlConnectionFactory factory, IDocNoServic
                     iprj = cmd.Iprj, iprc = cmd.Iprc, oprc = cmd.Oprc, oprb = cmd.Oprb,
                     posi = Ansi(cmd.Posi, 10), depotno = Ansi(depotno, 10), cp = Ansi(cp, 10),
                     fkfs = Ansi(cmd.Fkfs, 10), gyname = Ansi(cmd.Gyname, 60), unit = Ansi(cmd.Unit, 4),
-                    dc = Ansi(cmd.Dc, 8), note = Ansi(cmd.Note, 100), indate = DateTime.Now,
+                    dc = Ansi(cmd.Dc, 8), note = Ansi(cmd.Note, 100), indate = DateTime.Today,
                     per = Ansi(per, 6), orno = Ansi(cmd.Orno, 14), dpm = Ansi(dpm, 10),
                 },
                 transaction: tx, cancellationToken: ct));
@@ -526,7 +526,7 @@ public sealed class OrderInRepository(SqlConnectionFactory factory, IDocNoServic
                 iprj = s.Iprj, iprc = s.Iprc, oprc = s.Oprc, oprb = s.Oprb,
                 posi = Ansi(s.Posi, 10), depotno = Ansi(s.Depotno, 10), cp = Ansi(s.Cp, 10),
                 fkfs = Ansi(s.Fkfs, 10), gyname = Ansi(s.Gyname, 60), unit = Ansi(s.Unit, 4),
-                dc = Ansi(s.Dc, 8), note = Ansi("", 100), indate = DateTime.Now,
+                dc = Ansi(s.Dc, 8), note = Ansi("", 100), indate = DateTime.Today,
                 per = Ansi(per, 6), orno = Ansi(orno, 14), dpm = Ansi(dpm, 10),
             },
             transaction: tx, cancellationToken: ct));
@@ -587,7 +587,7 @@ public sealed class OrderInRepository(SqlConnectionFactory factory, IDocNoServic
     public async Task<ConfirmOrderInResult> ConfirmAsync(ConfirmOrderInCommand cmd, string cp, string dpm, string per,
         string pDepotno, string pFpcw, CancellationToken ct = default)
     {
-        var today = DateTime.Now;   // 2026-12-09 入库时间精确到秒
+        var today = DateTime.Today;   // 只写日期（老系统按日过滤兼容，2026-12-10 回退精确时间）
         var result = new ConfirmOrderInResult();
 
         await using var conn = await factory.OpenAsync(ct);
@@ -850,7 +850,7 @@ public sealed class OrderInRepository(SqlConnectionFactory factory, IDocNoServic
     public async Task<ConfirmOrderInResult> ConfirmByOrderAsync(ConfirmByOrderCommand cmd, string dpm, string per,
         string pDepotno, CancellationToken ct = default)
     {
-        var today = DateTime.Now;   // 2026-12-09 入库时间精确到秒
+        var today = DateTime.Today;   // 只写日期（老系统按日过滤兼容，2026-12-10 回退精确时间）
         var result = new ConfirmOrderInResult();
         if (cmd.Lines.Count == 0)
             throw new AppException("NO_DRAFT", "现在入库选项没有入库数据可以更新库存！", 422);

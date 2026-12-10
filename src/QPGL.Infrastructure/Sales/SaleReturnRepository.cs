@@ -103,7 +103,7 @@ public sealed class SaleReturnRepository(SqlConnectionFactory factory, IDocNoSer
             // 2) 取退货单号（tbdjgs「退货单」，锁内）
             paper = await docNo.GetNewDocNoAsync("退货单", command.Dept, ct);
 
-            var outdate = DateTime.Now;   // 2026-12-09 时间精确到秒
+            var outdate = DateTime.Today;   // 只写日期（老系统按日过滤兼容，2026-12-10 回退精确时间）
             var reason = (command.Reason ?? "").Trim();
             var totalAmount = 0m;
             var beforeSnapshot = new Dictionary<int, decimal>();
