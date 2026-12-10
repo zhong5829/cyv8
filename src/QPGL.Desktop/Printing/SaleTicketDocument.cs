@@ -28,7 +28,7 @@ public static class SaleTicketDocument
         };
 
         double y = 5;
-        var title = doc.Discount < 0 || HasNegativeLine(doc) ? "退货清单" : "销货清单";
+        var title = doc.Discount < 0 || HasNegativeLine(doc) ? "退货清单" : "销售清单";   // 2026-12-10 用户需求：销货清单→销售清单
         page.Children.Add(Title(doc.CompanyName + title, 20, FontWeights.Bold));
         y += 27;
 

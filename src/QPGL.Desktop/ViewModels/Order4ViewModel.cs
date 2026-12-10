@@ -655,10 +655,12 @@ public partial class Order4ViewModel : ObservableObject
 
     /// <summary>
     /// 导出明细表格（2026-11-03 需求）：当前计划单明细导出 xlsx——
-    /// 首行合并 A1:D1 居中大字体供应商名，第二行列头 编码/名称/车型/订货数量，逐行明细。
+    /// 首行合并 A1:E1 居中大字体供应商名，第二行列头 编码/内部编号/名称/车型/订货数量，逐行明细。
+    /// 内部编号列（2026-12-10 需求）：显示该零件号在绑定表（part_factory_no）绑定的工厂编号，
+    /// 多个用逗号拼接，未绑定为空。
     /// </summary>
     [RelayCommand]
-    public void ExportLines()
+    public async Task ExportLines()
     {
         if (Lines.Count == 0)
         {
@@ -674,31 +676,42 @@ public partial class Order4ViewModel : ObservableObject
         if (dlg.ShowDialog() != true) return;
         try
         {
+            // 绑定映射（nno → 工厂编号串）：绑定表小全量取回，内存拼接
+            var bindings = await Db.PartFactoryNo.GetAllAsync();
+            var factoryMap = bindings
+                .Where(b => !string.IsNullOrWhiteSpace(b.FactoryNo) && !string.IsNullOrWhiteSpace(b.Nno))
+                .GroupBy(b => b.Nno.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    g => g.Key,
+                    g => string.Join(",", g.Select(x => x.FactoryNo.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    StringComparer.OrdinalIgnoreCase);
+
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("订货明细");
             // 首行：供应商名称（合并居中大字体）
-            ws.Range(1, 1, 1, 4).Merge();
+            ws.Range(1, 1, 1, 5).Merge();
             ws.Cell(1, 1).Value = gy;
-            ws.Range(1, 1, 1, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-            ws.Range(1, 1, 1, 4).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            ws.Range(1, 1, 1, 4).Style.Font.Bold = true;
-            ws.Range(1, 1, 1, 4).Style.Font.FontSize = 18;
+            ws.Range(1, 1, 1, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range(1, 1, 1, 5).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            ws.Range(1, 1, 1, 5).Style.Font.Bold = true;
+            ws.Range(1, 1, 1, 5).Style.Font.FontSize = 18;
             // 第二行：列头
-            string[] heads = ["编码", "名称", "车型", "订货数量"];
+            string[] heads = ["编码", "内部编号", "名称", "车型", "订货数量"];
             for (var i = 0; i < heads.Length; i++)
                 ws.Cell(2, i + 1).Value = heads[i];
-            ws.Range(2, 1, 2, 4).Style.Font.Bold = true;
+            ws.Range(2, 1, 2, 5).Style.Font.Bold = true;
             // 明细行
             var r = 3;
             foreach (var l in Lines)
             {
                 ws.Cell(r, 1).Value = l.Nno.Trim();
-                ws.Cell(r, 2).Value = l.Na1.Trim();
-                ws.Cell(r, 3).Value = l.Ty.Trim();
-                ws.Cell(r, 4).Value = l.Oqty;
+                ws.Cell(r, 2).Value = factoryMap.GetValueOrDefault(l.Nno.Trim());
+                ws.Cell(r, 3).Value = l.Na1.Trim();
+                ws.Cell(r, 4).Value = l.Ty.Trim();
+                ws.Cell(r, 5).Value = l.Oqty;
                 r++;
             }
-            ws.Columns(1, 4).AdjustToContents();
+            ws.Columns(1, 5).AdjustToContents();
             wb.SaveAs(dlg.FileName);
             MessageBox.Show($"已导出：{dlg.FileName}", "订单生成", MessageBoxButton.OK, MessageBoxImage.Information);
         }

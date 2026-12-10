@@ -95,7 +95,7 @@ public partial class InStockImportDialog : Window
         InitializeComponent();
         CmbMatchMode.Items.Add("按工厂编号");
         CmbMatchMode.Items.Add("按系统编号");
-        CmbMatchMode.SelectedIndex = 0;   // 默认按工厂编号（qp11 语义）
+        CmbMatchMode.SelectedIndex = 1;   // 默认按系统编号（2026-12-10 用户确认：工厂编号为特殊场景手动切换）
     }
 
     private void ShowLoading(string message)

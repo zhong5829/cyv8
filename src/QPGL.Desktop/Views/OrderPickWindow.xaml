@@ -5,6 +5,7 @@
         Title="选择配件" Width="1200" Height="750"
         WindowStartupLocation="CenterScreen" MinWidth="950" MinHeight="560"
         ShowInTaskbar="True"
+        PreviewKeyDown="Window_PreviewKeyDown"
         Background="{StaticResource WindowBackBrush}">
     <Window.Resources>
         <conv:LessThanOneConverter x:Key="LtOne"/>
@@ -187,7 +188,7 @@
 
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
             <TextBlock Text="{Binding Message}" Foreground="#C0392B" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <Button Content="取消 (Esc)" Width="90" Height="30" IsCancel="True"/>
+            <Button Content="取消 (Esc)" Width="90" Height="30" IsCancel="True" Click="BtnCancel_Click"/>
         </StackPanel>
     </Grid>
 </Window>

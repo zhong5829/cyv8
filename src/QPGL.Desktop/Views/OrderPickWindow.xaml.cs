@@ -62,6 +62,21 @@ public partial class OrderPickWindow : Window
     }
 
     /// <summary>
+    /// Esc 关闭窗口（2026-12-10 bug 修复）：本窗口为非模态 Show() 打开，取消按钮的 IsCancel
+    /// 只在模态窗口（ShowDialog）下才自动关闭——非模态下按钮与 Esc 均无效果。警戒值编辑中不拦截，
+    /// 让 DataGrid 原生取消编辑（Esc 语义保留给单元格）。
+    /// </summary>
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || _jjEditing) return;
+        e.Handled = true;
+        Dispatcher.BeginInvoke(new Action(Close));
+    }
+
+    /// <summary>取消按钮（2026-12-10 bug 修复）：非模态窗口 IsCancel 不生效，显式关闭。</summary>
+    private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>
     /// 定位到当前计划单最后一次已订的配件行并选中（2026-11-17 需求）。
     /// 目标 = 明细列表最后一行（最近一次订货）的编码；目标行不在已加载页时逐页加载直到命中或数据耗尽。
     /// 无明细（新单）时静默跳过。窗口复用（OpenPick 对已开窗口 Activate）时由 OpenPick 再次调用实现重新定位。
