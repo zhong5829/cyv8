@@ -17,7 +17,7 @@
             <TextBox x:Name="TxtCopies" Text="1" Width="35" VerticalAlignment="Center"
                      VerticalContentAlignment="Center" TextAlignment="Center"/>
             <Separator/>
-            <Button Content="打印" Width="60" Height="24" Click="Print_Click"/>
+            <Button x:Name="BtnPrint" Content="打印" Width="60" Height="24" Click="Print_Click"/>
             <Button Content="关闭" Width="60" Height="24" Click="Close_Click" Margin="6,0,0,0"/>
             <Separator/>
             <TextBlock x:Name="DocInfoText" VerticalAlignment="Center" Foreground="#666" Margin="6,0,0,0"/>

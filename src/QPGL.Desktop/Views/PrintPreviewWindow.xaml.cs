@@ -19,6 +19,7 @@ namespace QPGL.Desktop.Views;
 public partial class PrintPreviewWindow : Window
 {
     private const string NnoTagPrefix = "SaleNno:";
+    private const string Na1TagPrefix = "SaleNa1:";
     private readonly FixedDocument _document;
     private readonly string _docName;
     /// <summary>点「打印」成功后是否自动关闭窗口（查询模式重打印入口传 true）。</summary>
@@ -29,8 +30,12 @@ public partial class PrintPreviewWindow : Window
     private readonly Dictionary<string, PrintQueue> _queues = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>票面编号临时覆盖（行 Seq → (编码单元格, 原文本)）：打印成功后按此恢复原编号。</summary>
     private readonly Dictionary<int, (TextBlock Cell, string Original)> _nnoOverrides = new();
-    /// <summary>双击编号单元格弹出的内联编辑框（Enter 确认 / Esc 或点击别处取消）。</summary>
-    private Popup? _nnoPopup;
+    /// <summary>票面零件名临时覆盖（行 Seq → (零件名单元格, 原文本)）：打印成功后按此恢复（2026-12-10 需求）。</summary>
+    private readonly Dictionary<int, (TextBlock Cell, string Original)> _na1Overrides = new();
+    /// <summary>双击编号/零件名单元格弹出的内联编辑框（Enter 确认 / Esc 或点击别处取消）。</summary>
+    private Popup? _cellPopup;
+    /// <summary>打印按钮 4 秒防重复点击（2026-12-10 需求）：误点连续打印会造成单据重复打印。</summary>
+    private const int PrintDebounceMs = 4000;
 
     public PrintPreviewWindow(FixedDocument document, string title, bool closeAfterPrint = false, Func<Task>? onPrintSuccess = null)
     {
@@ -78,9 +83,18 @@ public partial class PrintPreviewWindow : Window
 
     private async void Print_Click(object sender, RoutedEventArgs e)
     {
+        // 4 秒防重复点击（2026-12-10 需求）：点击后按钮置灰 4 秒，防误点造成单据重复打印
+        var btn = BtnPrint;
+        if (!btn.IsEnabled) return;
+        btn.IsEnabled = false;
+        var reenable = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PrintDebounceMs) };
+        reenable.Tick += (_, _) => { reenable.Stop(); btn.IsEnabled = true; };
+
         var printerName = CmbPrinter.SelectedItem?.ToString();
         if (string.IsNullOrEmpty(printerName))
         {
+            reenable.Stop();
+            btn.IsEnabled = true;   // 未选打印机未产生打印，立即可重试
             MessageBox.Show("未选择打印机", "打印预览", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -97,13 +111,16 @@ public partial class PrintPreviewWindow : Window
                 try { await _onPrintSuccess(); }
                 catch { /* 状态写入失败已在 PrintService 记审计日志 */ }
             }
-            // 编号覆盖仅本次打印生效：发送成功后恢复票面原编号（2026-11-05 需求）
-            RestoreNnoEdits();
+            // 编号/零件名覆盖仅本次打印生效：发送成功后恢复票面原文（2026-11-05 / 2026-12-10 需求）
+            RestoreEdits();
             // 查询模式重打印：发送成功后自动关闭预览窗（失败保持窗口便于重试）
             if (_closeAfterPrint) Close();
+            reenable.Start();   // 成功 → 4 秒后恢复按钮
         }
         catch (Exception ex)
         {
+            reenable.Stop();
+            btn.IsEnabled = true;   // 打印失败未产生打印，立即可重试
             MessageBox.Show(
                 $"打印失败: {ex.Message}\n\n" +
                 "共享打印机排查：1) 在本机【设置→打印机和扫描仪】删除该共享打印机后重新添加连接；" +
@@ -176,52 +193,61 @@ public partial class PrintPreviewWindow : Window
         Close();
     }
 
-    // ---- 票面零件编码临时改号（2026-11-05 需求：仅本次打印生效，打印成功后恢复原编号） ----
+    // ---- 票面零件编码/零件名临时改号（2026-11-05 编码 / 2026-12-10 零件名：仅本次打印生效，打印成功后恢复原文本） ----
 
-    /// <summary>双击销货/退货清单票面的零件编码单元格 → 弹内联编辑框（SaleTicketDocument 渲染时打了 SaleNno:Seq 标记）。</summary>
+    /// <summary>双击销货/退货清单票面的零件编码或零件名单元格 → 弹内联编辑框
+    /// （SaleTicketDocument 渲染时打了 SaleNno:{Seq} / SaleNa1:{Seq} 标记）。</summary>
     private void Viewer_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is not TextBlock cell || cell.Tag is not string tag ||
-            !tag.StartsWith(NnoTagPrefix, StringComparison.Ordinal) ||
-            !int.TryParse(tag[NnoTagPrefix.Length..], out var seq))
+        if (e.OriginalSource is not TextBlock cell || cell.Tag is not string tag)
             return;
-        e.Handled = true;
-        ShowNnoEditor(cell, seq);
+        if (tag.StartsWith(NnoTagPrefix, StringComparison.Ordinal) &&
+            int.TryParse(tag[NnoTagPrefix.Length..], out var nnoSeq))
+        {
+            e.Handled = true;
+            ShowCellEditor(cell, nnoSeq, isName: false);
+        }
+        else if (tag.StartsWith(Na1TagPrefix, StringComparison.Ordinal) &&
+                 int.TryParse(tag[Na1TagPrefix.Length..], out var na1Seq))
+        {
+            e.Handled = true;
+            ShowCellEditor(cell, na1Seq, isName: true);
+        }
     }
 
-    /// <summary>在编码单元格上方弹 Popup 编辑框（浅黄可编辑样式，同旧系统可编辑输入框约定）。</summary>
-    private void ShowNnoEditor(TextBlock cell, int seq)
+    /// <summary>在目标单元格上方弹 Popup 编辑框（浅黄可编辑样式，同旧系统可编辑输入框约定）。</summary>
+    private void ShowCellEditor(TextBlock cell, int seq, bool isName)
     {
-        CloseNnoEditor();
+        CloseCellEditor();
         var origin = cell.TransformToVisual(Viewer).Transform(new Point(0, 0));
         var box = new TextBox
         {
             Text = cell.Text,
             FontSize = 14,
             FontFamily = new FontFamily("Microsoft YaHei"),
-            Width = 220,
+            Width = isName ? 300 : 220,
             Height = 26,
             Padding = new Thickness(3, 0, 3, 0),
             VerticalContentAlignment = VerticalAlignment.Center,
             Background = Brushes.LightYellow,
             BorderBrush = Brushes.Orange,
-            MaxLength = 18,   // tbsada.nno char(18) 同宽
+            MaxLength = isName ? 40 : 18,   // tbsada.na1 char(40) / nno char(18) 同宽
         };
         box.KeyDown += (_, ke) =>
         {
             if (ke.Key == Key.Enter)
             {
-                CommitNnoEdit(cell, seq, box.Text);
+                CommitCellEdit(cell, seq, box.Text, isName);
                 ke.Handled = true;
             }
             else if (ke.Key == Key.Escape)
             {
-                CloseNnoEditor();
+                CloseCellEditor();
                 ke.Handled = true;
             }
         };
-        box.LostFocus += (_, _) => CloseNnoEditor();   // 点击别处视为取消
-        _nnoPopup = new Popup
+        box.LostFocus += (_, _) => CloseCellEditor();   // 点击别处视为取消
+        _cellPopup = new Popup
         {
             Placement = PlacementMode.Relative,
             PlacementTarget = Viewer,
@@ -238,33 +264,37 @@ public partial class PrintPreviewWindow : Window
                 Child = box,
             },
         };
-        _nnoPopup.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
-        _nnoPopup.IsOpen = true;
+        _cellPopup.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
+        _cellPopup.IsOpen = true;
     }
 
-    /// <summary>确认改号：覆盖票面单元格文本并记录原文本（供打印成功后恢复）；空输入视为取消。</summary>
-    private void CommitNnoEdit(TextBlock cell, int seq, string text)
+    /// <summary>确认覆盖：覆盖票面单元格文本并记录原文本（供打印成功后恢复）；空输入视为取消。</summary>
+    private void CommitCellEdit(TextBlock cell, int seq, string text, bool isName)
     {
-        CloseNnoEditor();
+        CloseCellEditor();
         var value = text.Trim();
         if (value.Length == 0 || value == cell.Text) return;
-        if (!_nnoOverrides.TryGetValue(seq, out _))
-            _nnoOverrides[seq] = (cell, cell.Text);   // 首次改号记录原编号；二次改号保留最初原文
+        var overrides = isName ? _na1Overrides : _nnoOverrides;
+        if (!overrides.TryGetValue(seq, out _))
+            overrides[seq] = (cell, cell.Text);   // 首次修改记录原文本；二次修改保留最初原文
         cell.Text = value;
     }
 
-    private void CloseNnoEditor()
+    private void CloseCellEditor()
     {
-        if (_nnoPopup is { IsOpen: true }) _nnoPopup.IsOpen = false;
-        _nnoPopup = null;
+        if (_cellPopup is { IsOpen: true }) _cellPopup.IsOpen = false;
+        _cellPopup = null;
     }
 
-    /// <summary>打印成功后恢复票面原编号（覆盖仅本次打印生效；重新双击可再次改号打印）。</summary>
-    private void RestoreNnoEdits()
+    /// <summary>打印成功后恢复票面原编号/原零件名（覆盖仅本次打印生效；重新双击可再次修改打印）。</summary>
+    private void RestoreEdits()
     {
-        CloseNnoEditor();
+        CloseCellEditor();
         foreach (var (_, (cell, original)) in _nnoOverrides)
             cell.Text = original;
         _nnoOverrides.Clear();
+        foreach (var (_, (cell, original)) in _na1Overrides)
+            cell.Text = original;
+        _na1Overrides.Clear();
     }
 }

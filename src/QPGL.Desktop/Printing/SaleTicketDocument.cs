@@ -87,7 +87,9 @@ public static class SaleTicketDocument
                 line.Posi,
             }, ref y,
             // 零件编码列打标记（2026-11-05 需求）：打印预览双击可临时改票面编号（仅本次打印生效，数据不动）
-            tagColumn: 1, tag: $"SaleNno:{line.Seq}");
+            tagColumn: 1, tag: $"SaleNno:{line.Seq}",
+            // 零件名列打标记（2026-12-10 需求）：双击可临时改票面零件名（仅本次打印生效，数据不动）
+            tagColumn2: 2, tag2: $"SaleNa1:{line.Seq}");
         }
         // 表格外框（表头到最后一行）
         page.Children.Add(new Rectangle
@@ -235,7 +237,7 @@ public static class SaleTicketDocument
     }
 
     private static void DrawTableRow(FixedPage page, double[] widths, string[] cells, ref double y,
-        int tagColumn = -1, string? tag = null)
+        int tagColumn = -1, string? tag = null, int tagColumn2 = -1, string? tag2 = null)
     {
         double x = 22;
         for (var i = 0; i < widths.Length; i++)
@@ -258,6 +260,7 @@ public static class SaleTicketDocument
                 FontWeight = FontWeights.Normal,
             };
             if (i == tagColumn && tag is not null) tb.Tag = tag;
+            if (i == tagColumn2 && tag2 is not null) tb.Tag = tag2;
             FixedPage.SetTop(tb, y);
             FixedPage.SetLeft(tb, x + pad);
             page.Children.Add(tb);

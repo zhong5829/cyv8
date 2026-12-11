@@ -40,6 +40,13 @@
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- 编号/库存列字体加大 3 号（2026-12-10 需求，12→15）：编号沿用库存0红字触发，库存沿用右对齐+红字触发 -->
+        <Style x:Key="ZeroStockCellBig" TargetType="TextBlock" BasedOn="{StaticResource ZeroStockCell}">
+            <Setter Property="FontSize" Value="15"/>
+        </Style>
+        <Style x:Key="ZeroStockCellRightBig" TargetType="TextBlock" BasedOn="{StaticResource ZeroStockCellRight}">
+            <Setter Property="FontSize" Value="15"/>
+        </Style>
     </Window.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
@@ -114,11 +121,11 @@
                     <DataGridTextColumn Header="序号" Binding="{Binding Seq, Mode=OneWay}" IsReadOnly="True" Width="40"
                                         ElementStyle="{StaticResource NumCellRight}"/>
                     <DataGridTextColumn Header="编号" Binding="{Binding Nno}" IsReadOnly="True" Width="110"
-                                        ElementStyle="{StaticResource ZeroStockCell}"/>
+                                        ElementStyle="{StaticResource ZeroStockCellBig}"/>
                     <DataGridTextColumn Header="名称" Binding="{Binding Na1}" IsReadOnly="True" Width="140"/>
                     <DataGridTextColumn Header="车型" Binding="{Binding Ty}" IsReadOnly="True" Width="70"/>
                     <DataGridTextColumn Header="库存" Binding="{Binding Kcamount, Mode=OneWay, Converter={StaticResource QtyInt}}" IsReadOnly="True" Width="55"
-                                        ElementStyle="{StaticResource ZeroStockCellRight}"/>
+                                        ElementStyle="{StaticResource ZeroStockCellRightBig}"/>
                     <DataGridTextColumn Header="进价" Binding="{Binding Iprc, Mode=OneWay, StringFormat=N2}" IsReadOnly="True" Width="55"
                                         ElementStyle="{StaticResource NumCellRight}"/>
                     <DataGridTextColumn Header="在途" Binding="{Binding Ztqty, Mode=OneWay, Converter={StaticResource QtyInt}}" IsReadOnly="True" Width="50"

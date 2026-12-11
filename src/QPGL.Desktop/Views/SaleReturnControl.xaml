@@ -88,31 +88,24 @@
                           AutoGenerateColumns="False" EnableRowVirtualization="True"
                           VirtualizingPanel.VirtualizationMode="Recycling">
                     <DataGrid.Columns>
-                        <!-- 列序按 2026-10-28 确认：厂牌/付款方式/单号/出库单号/出库日期/客户名称/零件编码/零件名称/车型/可退数/仓位/库号/售价/实售价/产地/分类码/进价(含税)/进价(不含税)/优惠率/操作员/备注 -->
-                        <DataGridTextColumn Header="厂牌" Binding="{Binding Cp}" Width="100"/>
-                        <DataGridTextColumn Header="付款方式" Binding="{Binding Guno}" Width="70"/>
-                        <DataGridTextColumn Header="单号" Binding="{Binding Paper}" Width="90"/>
-                        <DataGridTextColumn Header="出库单号" Binding="{Binding Paper}" Width="90"/>
-                        <DataGridTextColumn Header="出库日期" Binding="{Binding OutDate, StringFormat=yyyy-MM-dd}" Width="85"/>
-                        <DataGridTextColumn Header="客户名称" Binding="{Binding Gname}" Width="110"/>
-                        <DataGridTextColumn Header="零件编码" Binding="{Binding Nno}" Width="110"/>
-                        <DataGridTextColumn Header="零件名称" Binding="{Binding Na1}" Width="*"/>
-                        <DataGridTextColumn Header="车型" Binding="{Binding Ty}" Width="90"/>
+                        <!-- 列序按 2026-12-10 用户需求调整：日期/零件编码/零件名称(宽)/车型(宽)/可退数/售价 放最前面；
+                             付款方式/单号放后面（单号与出库单号同值留一个）；产地/库号/分类码移除 -->
+                        <DataGridTextColumn Header="日期" Binding="{Binding OutDate, StringFormat=yyyy-MM-dd}" Width="85"/>
+                        <DataGridTextColumn Header="零件编码" Binding="{Binding Nno}" Width="130"/>
+                        <DataGridTextColumn Header="零件名称" Binding="{Binding Na1}" Width="*" MinWidth="170"/>
+                        <DataGridTextColumn Header="车型" Binding="{Binding Ty}" Width="140"/>
                         <DataGridTextColumn Header="可退数" Binding="{Binding Remain, Converter={StaticResource QtyInt}}" Width="60"
                                             ElementStyle="{StaticResource NumCellRight}"/>
-                        <DataGridTextColumn Header="仓位" Binding="{Binding Posi}" Width="70"/>
-                        <DataGridTextColumn Header="库号" Binding="{Binding DepotNo}" Width="55"/>
                         <DataGridTextColumn Header="售价" Binding="{Binding Oprc, StringFormat=N2}" Width="70"
                                             ElementStyle="{StaticResource NumCellRight}"/>
                         <DataGridTextColumn Header="实售价" Binding="{Binding Oprct, StringFormat=N2}" Width="70"
                                             ElementStyle="{StaticResource NumCellRight}"/>
-                        <DataGridTextColumn Header="产地" Binding="{Binding Fa}" Width="55"/>
-                        <DataGridTextColumn Header="分类码" Binding="{Binding Cxnno}" Width="65"/>
-                        <DataGridTextColumn Header="进价(含税)" Binding="{Binding Iprj, StringFormat=N2}" Width="70"
-                                            ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="客户名称" Binding="{Binding Gname}" Width="110"/>
+                        <DataGridTextColumn Header="厂牌" Binding="{Binding Cp}" Width="100"/>
+                        <DataGridTextColumn Header="付款方式" Binding="{Binding Guno}" Width="70"/>
+                        <DataGridTextColumn Header="单号" Binding="{Binding Paper}" Width="90"/>
+                        <DataGridTextColumn Header="仓位" Binding="{Binding Posi}" Width="70"/>
                         <DataGridTextColumn Header="进价(不含税)" Binding="{Binding Iprc, StringFormat=N2}" Width="70"
-                                            ElementStyle="{StaticResource NumCellRight}"/>
-                        <DataGridTextColumn Header="优惠率" Binding="{Binding Yhl}" Width="60"
                                             ElementStyle="{StaticResource NumCellRight}"/>
                         <DataGridTextColumn Header="操作员" Binding="{Binding Per}" Width="60"/>
                         <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="*"/>
@@ -126,31 +119,23 @@
                           AutoGenerateColumns="False" EnableRowVirtualization="True"
                           VirtualizingPanel.VirtualizationMode="Recycling">
                     <DataGrid.Columns>
-                        <!-- 列序与上区一致，明细专属列（退货数/退款额/删除）追加在末尾 -->
-                        <DataGridTextColumn Header="厂牌" Binding="{Binding Cp}" IsReadOnly="True" Width="100"/>
-                        <DataGridTextColumn Header="付款方式" Binding="{Binding Guno}" IsReadOnly="True" Width="70"/>
-                        <DataGridTextColumn Header="单号" Binding="{Binding Paper}" IsReadOnly="True" Width="90"/>
-                        <DataGridTextColumn Header="出库单号" Binding="{Binding Paper}" IsReadOnly="True" Width="90"/>
-                        <DataGridTextColumn Header="出库日期" Binding="{Binding OutDate, StringFormat=yyyy-MM-dd}" IsReadOnly="True" Width="85"/>
-                        <DataGridTextColumn Header="客户名称" Binding="{Binding Gname}" IsReadOnly="True" Width="110"/>
-                        <DataGridTextColumn Header="零件编码" Binding="{Binding Nno}" IsReadOnly="True" Width="110"/>
-                        <DataGridTextColumn Header="零件名称" Binding="{Binding Na1}" IsReadOnly="True" Width="*"/>
-                        <DataGridTextColumn Header="车型" Binding="{Binding Ty}" IsReadOnly="True" Width="90"/>
+                        <!-- 列序与上区一致（2026-12-10 需求），明细专属列（退货数/退款额/删除）追加在末尾 -->
+                        <DataGridTextColumn Header="日期" Binding="{Binding OutDate, StringFormat=yyyy-MM-dd}" IsReadOnly="True" Width="85"/>
+                        <DataGridTextColumn Header="零件编码" Binding="{Binding Nno}" IsReadOnly="True" Width="130"/>
+                        <DataGridTextColumn Header="零件名称" Binding="{Binding Na1}" IsReadOnly="True" Width="*" MinWidth="170"/>
+                        <DataGridTextColumn Header="车型" Binding="{Binding Ty}" IsReadOnly="True" Width="140"/>
                         <DataGridTextColumn Header="可退数" Binding="{Binding Remain, Converter={StaticResource QtyInt}}" IsReadOnly="True" Width="60"
                                             ElementStyle="{StaticResource NumCellRight}"/>
-                        <DataGridTextColumn Header="仓位" Binding="{Binding Posi}" IsReadOnly="True" Width="70"/>
-                        <DataGridTextColumn Header="库号" Binding="{Binding DepotNo}" IsReadOnly="True" Width="55"/>
                         <DataGridTextColumn Header="售价" Binding="{Binding Oprc, StringFormat=N2}" IsReadOnly="True" Width="70"
                                             ElementStyle="{StaticResource NumCellRight}"/>
                         <DataGridTextColumn Header="实售价" Binding="{Binding Oprct, StringFormat=N2}" IsReadOnly="True" Width="70"
                                             ElementStyle="{StaticResource NumCellRight}"/>
-                        <DataGridTextColumn Header="产地" Binding="{Binding Fa}" IsReadOnly="True" Width="55"/>
-                        <DataGridTextColumn Header="分类码" Binding="{Binding Cxnno}" IsReadOnly="True" Width="65"/>
-                        <DataGridTextColumn Header="进价(含税)" Binding="{Binding Iprj, StringFormat=N2}" IsReadOnly="True" Width="70"
-                                            ElementStyle="{StaticResource NumCellRight}"/>
+                        <DataGridTextColumn Header="客户名称" Binding="{Binding Gname}" IsReadOnly="True" Width="110"/>
+                        <DataGridTextColumn Header="厂牌" Binding="{Binding Cp}" IsReadOnly="True" Width="100"/>
+                        <DataGridTextColumn Header="付款方式" Binding="{Binding Guno}" IsReadOnly="True" Width="70"/>
+                        <DataGridTextColumn Header="单号" Binding="{Binding Paper}" IsReadOnly="True" Width="90"/>
+                        <DataGridTextColumn Header="仓位" Binding="{Binding Posi}" IsReadOnly="True" Width="70"/>
                         <DataGridTextColumn Header="进价(不含税)" Binding="{Binding Iprc, StringFormat=N2}" IsReadOnly="True" Width="70"
-                                            ElementStyle="{StaticResource NumCellRight}"/>
-                        <DataGridTextColumn Header="优惠率" Binding="{Binding Yhl}" IsReadOnly="True" Width="60"
                                             ElementStyle="{StaticResource NumCellRight}"/>
                         <DataGridTextColumn Header="操作员" Binding="{Binding Per}" IsReadOnly="True" Width="60"/>
                         <DataGridTextColumn Header="备注" Binding="{Binding Note}" IsReadOnly="True" Width="*"/>
