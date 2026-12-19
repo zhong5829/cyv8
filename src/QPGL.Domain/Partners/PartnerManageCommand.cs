@@ -16,8 +16,12 @@ public sealed class SavePartnerCommand
     /// <summary>null=新增；非 null=修改该 id。</summary>
     public int? Id { get; set; }
 
-    /// <summary>客户编号（手输，如 KH0001；唯一）。</summary>
+    /// <summary>客户编号（手输，如 KH0001；唯一）。AutoGno=true 时保存事务内自动取号覆盖此值。</summary>
     public required string Gno { get; set; }
+
+    /// <summary>自动取号（2026-12-19 需求）：新增且为 true 时在保存事务内"接着最近号续号"
+    /// （按 id 倒序第一条可解析 KH+数字 的记录后缀+1，连续查重），生成值覆盖 Gno；多人同时新增不撞号。</summary>
+    public bool AutoGno { get; set; }
     /// <summary>客户名称。</summary>
     public required string Gname { get; set; }
     /// <summary>通用单位（必填；=gname 表示自身，否则须为已有主客户名）。</summary>
@@ -41,7 +45,7 @@ public sealed class SavePartnerCommand
 
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(Gno)) throw new AppException("GNO_REQUIRED", "客户号不能为空", 422);
+        if (!AutoGno && string.IsNullOrWhiteSpace(Gno)) throw new AppException("GNO_REQUIRED", "客户号不能为空", 422);
         if (string.IsNullOrWhiteSpace(Gname)) throw new AppException("GNAME_REQUIRED", "客户名称不能为空", 422);
         if (string.IsNullOrWhiteSpace(Name1)) throw new AppException("NAME1_REQUIRED", "通用单位不能为空", 422);
     }
@@ -52,4 +56,6 @@ public sealed class SavePartnerResult
 {
     public required int Id { get; set; }
     public required bool IsCreate { get; set; }
+    /// <summary>最终客户号（AutoGno 时为事务内生成值，供 UI 回显）。</summary>
+    public string Gno { get; set; } = "";
 }

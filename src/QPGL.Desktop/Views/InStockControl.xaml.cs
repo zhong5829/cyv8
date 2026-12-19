@@ -182,24 +182,36 @@ public partial class InStockControl : UserControl
         row.Iprc = iprj;
     }
 
-    /// <summary>明细表格 Del 键删除选中行（2026-11-02 需求）：与"删除行"按钮同一命令；单元格编辑态不拦截。</summary>
+    /// <summary>明细表格按键（2026-11-02 需求 Del 删行 + 2026-12-19 需求回车开编辑窗）：
+    /// Del 删除选中行（与"删除行"按钮同一命令）；非编辑态回车打开行编辑窗（取代默认"跳到下一行"）；
+    /// 单元格编辑中（正在删文本/提交编辑）均不拦截走默认行为。</summary>
     private void Lines_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Delete) return;
         if (sender is not System.Windows.Controls.DataGrid grid) return;
-        // 单元格编辑中（正在删文本）不删行
-        if (grid.ItemContainerGenerator.ContainerFromItem(grid.CurrentItem) is System.Windows.Controls.DataGridRow row && row.IsEditing) return;
+        // 单元格编辑中（正在删文本/提交编辑）不拦截
+        var editingRow = grid.ItemContainerGenerator.ContainerFromItem(grid.CurrentItem) as System.Windows.Controls.DataGridRow;
+        if (editingRow is { IsEditing: true }) return;
+
+        if (e.Key == Key.Enter)
+        {
+            if (VM.SelectedLine is null) return;
+            e.Handled = true;
+            _ = OpenLineEditDialogAsync();
+            return;
+        }
+
+        if (e.Key != Key.Delete) return;
         if (VM.SelectedLine is null) return;
         VM.RemoveLineCommand.Execute(null);
         e.Handled = true;
     }
 
     /// <summary>
-    /// 双击明细行 = 弹入库编辑窗修改该行（2026-10-29 需求，与「重复添加询问修改」同一编辑窗）：
+    /// 打开选中行的入库编辑窗（2026-10-29 双击需求 + 2026-12-19 回车需求共用，与「重复添加询问修改」同一编辑窗）：
     /// 以行值构造最小 PartItem 传入编辑模式（预填该行当前值），确认后 UpdatePartRow 回写。
     /// 最低售价（2026-11-15 需求）：弹窗前查 tbprnoty.oprc_min 预填，确认后有变化即写回属性档。
     /// </summary>
-    private async void Lines_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private async System.Threading.Tasks.Task OpenLineEditDialogAsync()
     {
         if (VM.SelectedLine is not InStockLineRow row) return;
         var part = new Domain.Parts.PartItem
@@ -219,6 +231,11 @@ public partial class InStockControl : UserControl
         });
         if (edit.OprcMin != oprcMin)
             await Db.Prnoty.UpdateOprcMinAsync(row.Cp, row.Nno, edit.OprcMin);
+    }
+
+    private async void Lines_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        await OpenLineEditDialogAsync();
     }
 
     // 供应商联想（旧 cmm_class row326 FRDM 下拉机制，与 SaleControl GnameBox 同构）：

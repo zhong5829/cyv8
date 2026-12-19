@@ -473,10 +473,10 @@
                 </Grid>
             </Border>
 
-            <!-- 车架号信息区（2026-12-05 需求）：VIN 查询结果显示解码信息，编号搜索无车型上下文时隐藏 -->
+            <!-- 车架号信息区（2026-12-05 需求）：VIN 查询结果显示解码信息，编号搜索无车型上下文时隐藏；2026-12-19 需求：字体加大40% -->
             <Border Grid.Row="1" x:Name="vinInfoBar" Background="#F0F7FF" Padding="12,7"
                     BorderBrush="#E0E0E0" BorderThickness="0,0,0,1" Visibility="Collapsed">
-                <TextBlock x:Name="TxtVinInfo" FontSize="12" TextWrapping="Wrap" LineHeight="20"/>
+                <TextBlock x:Name="TxtVinInfo" FontSize="16.8" TextWrapping="Wrap" LineHeight="28"/>
             </Border>
 
             <!-- 统计信息（右侧复制按钮，qp11 v2.2.57 移植：车架号信息+选中分类清单进剪贴板） -->
@@ -579,15 +579,17 @@
                                                 <Run Text=" | "/>
                                                 <Run Text="{Binding TenantCategoryName, Mode=OneWay}"/>
                                             </TextBlock>
-                                            <TextBlock FontSize="10" Foreground="#FF6600" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                                            <!-- 配件安装方位（前左/前右等，2026-12-19 需求：字号加大3号） -->
+                                            <TextBlock FontSize="13" Foreground="#FF6600" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
                                                        Visibility="{Binding InstallationLocation, Converter={StaticResource NullToCollapsed}}">
                                                 <Run Text="{Binding InstallationLocation, Mode=OneWay}"/>
                                             </TextBlock>
-                                            <TextBlock FontSize="10" Foreground="#666" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                                            <TextBlock FontSize="13" Foreground="#666" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
                                                        Visibility="{Binding Notes, Converter={StaticResource NullToCollapsed}}">
                                                 <Run Text="{Binding Notes, Mode=OneWay}"/>
                                             </TextBlock>
-                                            <TextBlock FontSize="10" Foreground="#1565C0" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                                            <!-- 适配车型备注（蓝色，2026-12-19 需求：方位类信息字号加大3号） -->
+                                            <TextBlock FontSize="13" Foreground="#1565C0" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
                                                        Visibility="{Binding VehicleNotes, Converter={StaticResource NullToCollapsed}}">
                                                 <Run Text="{Binding VehicleNotes, Mode=OneWay}"/>
                                             </TextBlock>

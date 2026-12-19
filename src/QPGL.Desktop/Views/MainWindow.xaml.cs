@@ -197,6 +197,12 @@ public partial class MainWindow : Window
         _vm.OpenTab("labelPrint", "标签打印", () => new LabelPrintControl());
     }
 
+    /// <summary>系统管理(S) → 打印模式设置（2026-12-19 需求：销售/退货清单票面可视化模板编辑，本地存储按设备独立）。</summary>
+    private void OpenPrintTemplateSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.OpenTab("printTemplate", "打印模式设置", () => new PrintTemplateSettingsControl());
+    }
+
     /// <summary>系统管理(S) → 工厂编号绑定（qp11 复刻：维护工厂发货表格编号 ↔ 零件号绑定，以标签页打开）。</summary>
     private void OpenFactoryNoBind_Click(object sender, RoutedEventArgs e)
     {

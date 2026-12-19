@@ -13,6 +13,9 @@ public interface IPartnerManageRepository
 
     /// <summary>客户资料删除（fr_gu p_.row111：DELETE WHERE id，无前置检查照抄）。</summary>
     Task DeleteAsync(int id, CancellationToken ct = default);
+
+    /// <summary>下一个客户号预览（2026-12-19 自动取号需求：接着最近号续号，无锁快照）。</summary>
+    Task<string> GetNextGnoAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -32,7 +35,6 @@ public sealed class PartnerManageRepository(SqlConnectionFactory factory) : IPar
     public async Task<SavePartnerResult> SaveAsync(SavePartnerCommand command, string dept, CancellationToken ct = default)
     {
         command.Validate();
-        var gno = command.Gno.Trim();
         var gname = command.Gname.Trim();
         var name1 = command.Name1.Trim();
 
@@ -40,6 +42,13 @@ public sealed class PartnerManageRepository(SqlConnectionFactory factory) : IPar
         await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
         try
         {
+            // ⓪ 自动取号（2026-12-19 需求，新增+AutoGno）：事务内"接着最近号续号"并连续查重，
+            //    生成值覆盖 Gno——与窗口预填值解耦，多人同时新增不会撞号
+            var isCreate = command.Id is null;
+            var gno = isCreate && command.AutoGno
+                ? await GenerateNextGnoAsync(conn, tx, ct)
+                : command.Gno.Trim();
+
             // ① gno 唯一（新增或改号时）
             var existingId = await conn.ExecuteScalarAsync<int?>(
                 new CommandDefinition("SELECT id FROM tbgu WITH (NOLOCK) WHERE gno = @gno",
@@ -67,8 +76,7 @@ public sealed class PartnerManageRepository(SqlConnectionFactory factory) : IPar
             }
 
             int id;
-            var isCreate = command.Id is null;
-            if (isCreate)
+            if (isCreate)   // isCreate 已在 ⓪ 自动取号段声明（CS0128 去重）
             {
                 id = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
                     $"""
@@ -129,7 +137,7 @@ public sealed class PartnerManageRepository(SqlConnectionFactory factory) : IPar
             }
 
             await tx.CommitAsync(ct);
-            return new SavePartnerResult { Id = id, IsCreate = isCreate };
+            return new SavePartnerResult { Id = id, IsCreate = isCreate, Gno = gno };
         }
         catch
         {
@@ -156,6 +164,49 @@ public sealed class PartnerManageRepository(SqlConnectionFactory factory) : IPar
             await tx.RollbackAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    /// <summary>下一个客户号预览（无锁快照；保存时事务内会重新生成，预览值仅供窗口展示）。</summary>
+    public async Task<string> GetNextGnoAsync(CancellationToken ct = default)
+    {
+        await using var conn = await factory.OpenAsync(ct);
+        return await GenerateNextGnoAsync(conn, null, ct);
+    }
+
+    /// <summary>
+    /// 自动取号（2026-12-19 用户确认规则："接着最近号续号"，如最新 KH012386 → KH012387）：
+    /// 按 id 倒序取前 200 行找第一条尾部为"前缀+纯数字"的记录（rscar 全库统一 KH 前缀，历史散在
+    /// KH301792/KH02410000 等大号故不能用全库 MAX），后缀+1 后连续查重（命中已存在继续 +1，
+    /// 越过占号空档自动续上）；前缀照抄、位数照抄补零。200 行内无可解析记录 → 报错请手工输入。
+    /// </summary>
+    private static async Task<string> GenerateNextGnoAsync(SqlConnection conn, SqlTransaction? tx, CancellationToken ct)
+    {
+        var recent = (await conn.QueryAsync<string>(new CommandDefinition(
+            "SELECT TOP 200 RTRIM(gno) FROM tbgu WITH (NOLOCK) ORDER BY id DESC",
+            transaction: tx, cancellationToken: ct))).AsList();
+
+        foreach (var gno in recent)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(gno, @"^(.*?)(\d+)$");
+            if (!m.Success) continue;
+            var prefix = m.Groups[1].Value;
+            var digits = m.Groups[2].Value;
+            if (digits.Length == 0 || !long.TryParse(digits, out var num)) continue;
+            var pad = new string('0', digits.Length);
+
+            for (var i = 0; i < 1000; i++)
+            {
+                num++;
+                var candidate = prefix + num.ToString(pad);
+                if (candidate.Length > 10) break;   // gno char(10) 上限，换行内下一条基号
+                var exists = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT COUNT(1) FROM tbgu WITH (NOLOCK) WHERE gno = @gno",
+                    new { gno = new DbString { Value = candidate, IsAnsi = true, Length = 10 } },
+                    transaction: tx, cancellationToken: ct));
+                if (exists == 0) return candidate;
+            }
+        }
+        throw new AppException("GNO_AUTO_FAIL", "无法自动生成客户号，请手工输入！", 409);
     }
 
     /// <summary>char 列 GBK 字节语义：Length 按字节宽截断（1 汉字=2 字节，超宽不炸 SQL 截断错误）。</summary>

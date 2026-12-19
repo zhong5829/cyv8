@@ -655,9 +655,11 @@ public partial class Order4ViewModel : ObservableObject
 
     /// <summary>
     /// 导出明细表格（2026-11-03 需求）：当前计划单明细导出 xlsx——
-    /// 首行合并 A1:E1 居中大字体供应商名，第二行列头 编码/内部编号/名称/车型/订货数量，逐行明细。
+    /// 首行合并 A1:G1 居中大字体供应商名，第二行列头 编码/内部编号/名称/车型/订货数量/单价/小计，逐行明细。
     /// 内部编号列（2026-12-10 需求）：显示该零件号在绑定表（part_factory_no）绑定的工厂编号，
     /// 多个用逗号拼接，未绑定为空。
+    /// 单价/小计/合计（2026-12-19 需求）：单价=行进价 iprj，小计=单价×订数，末行合计=所有小计相加
+    /// （与订货总金额口径 Σiprj×oqty 一致，并入在途二次确认同源）。
     /// </summary>
     [RelayCommand]
     public async Task ExportLines()
@@ -689,29 +691,40 @@ public partial class Order4ViewModel : ObservableObject
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("订货明细");
             // 首行：供应商名称（合并居中大字体）
-            ws.Range(1, 1, 1, 5).Merge();
+            ws.Range(1, 1, 1, 7).Merge();
             ws.Cell(1, 1).Value = gy;
-            ws.Range(1, 1, 1, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-            ws.Range(1, 1, 1, 5).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            ws.Range(1, 1, 1, 5).Style.Font.Bold = true;
-            ws.Range(1, 1, 1, 5).Style.Font.FontSize = 18;
+            ws.Range(1, 1, 1, 7).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range(1, 1, 1, 7).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            ws.Range(1, 1, 1, 7).Style.Font.Bold = true;
+            ws.Range(1, 1, 1, 7).Style.Font.FontSize = 18;
             // 第二行：列头
-            string[] heads = ["编码", "内部编号", "名称", "车型", "订货数量"];
+            string[] heads = ["编码", "内部编号", "名称", "车型", "订货数量", "单价", "小计"];
             for (var i = 0; i < heads.Length; i++)
                 ws.Cell(2, i + 1).Value = heads[i];
-            ws.Range(2, 1, 2, 5).Style.Font.Bold = true;
-            // 明细行
+            ws.Range(2, 1, 2, 7).Style.Font.Bold = true;
+            // 明细行：单价=iprj，小计=单价×订数
             var r = 3;
+            decimal total = 0;
             foreach (var l in Lines)
             {
+                var subtotal = l.Iprj * l.Oqty;
                 ws.Cell(r, 1).Value = l.Nno.Trim();
                 ws.Cell(r, 2).Value = factoryMap.GetValueOrDefault(l.Nno.Trim());
                 ws.Cell(r, 3).Value = l.Na1.Trim();
                 ws.Cell(r, 4).Value = l.Ty.Trim();
                 ws.Cell(r, 5).Value = l.Oqty;
+                ws.Cell(r, 6).Value = l.Iprj;
+                ws.Cell(r, 7).Value = subtotal;
+                ws.Range(r, 6, r, 7).Style.NumberFormat.Format = "0.00";
+                total += subtotal;
                 r++;
             }
-            ws.Columns(1, 5).AdjustToContents();
+            // 合计行：所有小计相加（=订货总金额）
+            ws.Cell(r, 6).Value = "合计";
+            ws.Cell(r, 7).Value = total;
+            ws.Cell(r, 7).Style.NumberFormat.Format = "0.00";
+            ws.Range(r, 6, r, 7).Style.Font.Bold = true;
+            ws.Columns(1, 7).AdjustToContents();
             wb.SaveAs(dlg.FileName);
             MessageBox.Show($"已导出：{dlg.FileName}", "订单生成", MessageBoxButton.OK, MessageBoxImage.Information);
         }

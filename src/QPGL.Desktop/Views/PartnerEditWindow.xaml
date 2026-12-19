@@ -12,7 +12,8 @@
                 <ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition Width="90"/><ColumnDefinition/>
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Row="0" Grid.Column="0" Text="客户号*：" VerticalAlignment="Center" Margin="0,0,0,8"/>
-            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Gno, UpdateSourceTrigger=PropertyChanged}" MaxLength="10" VerticalAlignment="Center" Margin="0,0,0,8"/>
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Gno, UpdateSourceTrigger=PropertyChanged}" MaxLength="10" VerticalAlignment="Center" Margin="0,0,0,8"
+                     ToolTip="新增时自动取号（接着最近号续号，如 KH012386 → KH012387）；可手工改号，保持自动号不变则保存时按当时最新号重新取号防撞号"/>
             <TextBlock Grid.Row="0" Grid.Column="2" Text="优惠率：" VerticalAlignment="Center" Margin="0,0,0,8"/>
             <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding Yhl, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,0,0,8"/>
             <TextBlock Grid.Row="1" Grid.Column="0" Text="客户名称*：" VerticalAlignment="Center" Margin="0,0,0,8"/>
