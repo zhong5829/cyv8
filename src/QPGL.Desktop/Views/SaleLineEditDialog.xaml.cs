@@ -358,6 +358,41 @@ public partial class SaleLineEditDialog : Window
         }
     }
 
+    /// <summary>历史行单号（销售历史 Paper / 进货历史 Cno）。</summary>
+    private static string? HistoryPaperOf(object? row) => row switch
+    {
+        PartSaleHistory s => s.Paper?.Trim(),
+        PartPurchaseHistory p => p.Cno?.Trim(),
+        _ => null,
+    };
+
+    /// <summary>选中「单号」单元格后 Ctrl+C 复制单号（2026-12-23 需求）。</summary>
+    private void HistoryGrid_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.C
+            || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (sender is not DataGrid grid) return;
+        var paperColumn = ReferenceEquals(grid, DgSellHistory) ? ColSellPaper : ColPurchaseCno;
+        if (!ReferenceEquals(grid.CurrentColumn, paperColumn)) return;   // 仅单号列生效
+        var text = HistoryPaperOf(grid.SelectedItem);
+        if (string.IsNullOrEmpty(text)) return;
+        e.Handled = true;
+        WinClipboard.SetText(text);
+    }
+
+    /// <summary>右键历史行直接复制该行单号（2026-12-23 需求），并同步选中该行。</summary>
+    private void HistoryGrid_PreviewMouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not DataGrid grid) return;
+        var row = ItemsControl.ContainerFromElement(grid, e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is null) return;
+        grid.SelectedItem = row.Item;
+        var text = HistoryPaperOf(row.Item);
+        if (string.IsNullOrEmpty(text)) return;
+        e.Handled = true;
+        WinClipboard.SetText(text);
+    }
+
     private void BtnOk_Click(object sender, RoutedEventArgs e)
     {
         var qty = ParseDecimal(TxtQty.Text);

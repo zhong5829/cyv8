@@ -162,9 +162,18 @@
                     <DataGrid x:Name="DgSellHistory" Margin="1"
                               RowStyle="{StaticResource HistoryRowStyle}"
                               AutoGenerateColumns="False" VirtualizingPanel.VirtualizationMode="Recycling"
-                              MouseDoubleClick="DgSellHistory_MouseDoubleClick">
+                              MouseDoubleClick="DgSellHistory_MouseDoubleClick"
+                              PreviewKeyDown="HistoryGrid_PreviewKeyDown"
+                              PreviewMouseRightButtonUp="HistoryGrid_PreviewMouseRightButtonUp">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="单号" Width="100" Binding="{Binding Paper}"/>
+                        <!-- 单号支持复制（2026-12-23 需求）：选中单号单元格后 Ctrl+C 或右键直接复制 -->
+                        <DataGridTextColumn x:Name="ColSellPaper" Header="单号" Width="100" Binding="{Binding Paper}">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="ToolTip" Value="选中单号单元格后按 Ctrl+C 或右键复制单号"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="日期" Width="90" Binding="{Binding OutDate, StringFormat=yyyy-MM-dd}"/>
                         <DataGridTextColumn Header="客户" Width="*" Binding="{Binding Gname}"/>
                         <DataGridTextColumn Header="库号" Width="55" Binding="{Binding Depotno}"/>
@@ -193,9 +202,18 @@
                     <DataGrid x:Name="DgPurchaseHistory" Margin="1"
                               RowStyle="{StaticResource HistoryRowStyle}"
                               AutoGenerateColumns="False" VirtualizingPanel.VirtualizationMode="Recycling"
-                              MouseDoubleClick="DgPurchaseHistory_MouseDoubleClick">
+                              MouseDoubleClick="DgPurchaseHistory_MouseDoubleClick"
+                              PreviewKeyDown="HistoryGrid_PreviewKeyDown"
+                              PreviewMouseRightButtonUp="HistoryGrid_PreviewMouseRightButtonUp">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="单号" Width="100" Binding="{Binding Cno}"/>
+                        <!-- 单号支持复制（2026-12-23 需求）：选中单号单元格后 Ctrl+C 或右键直接复制 -->
+                        <DataGridTextColumn x:Name="ColPurchaseCno" Header="单号" Width="100" Binding="{Binding Cno}">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="ToolTip" Value="选中单号单元格后按 Ctrl+C 或右键复制单号"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="日期" Width="90" Binding="{Binding InDate, StringFormat=yyyy-MM-dd}"/>
                         <DataGridTextColumn Header="供应商" Width="*" Binding="{Binding Gyname}"/>
                         <DataGridTextColumn Header="数量" Width="60" Binding="{Binding Qty, Converter={StaticResource QtyInt}}"
