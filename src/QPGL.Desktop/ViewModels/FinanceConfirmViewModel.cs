@@ -133,8 +133,9 @@ public partial class FinanceConfirmViewModel : ObservableObject
     [ObservableProperty]
     private string _outGname = "";
 
+    /// <summary>入库确认默认起始日期（2026-12-23 需求：当天往前 5 年）。</summary>
     [ObservableProperty]
-    private DateTime _inDateFrom = DateTime.Today.AddDays(-7);
+    private DateTime _inDateFrom = DateTime.Today.AddYears(-5);
 
     [ObservableProperty]
     private DateTime _inDateTo = DateTime.Today;
@@ -149,8 +150,9 @@ public partial class FinanceConfirmViewModel : ObservableObject
     [ObservableProperty]
     private int _inStatus;
 
+    /// <summary>调拨确认默认起始日期（2026-12-23 需求：当天往前 5 年）。</summary>
     [ObservableProperty]
-    private DateTime _trDateFrom = DateTime.Today.AddDays(-7);
+    private DateTime _trDateFrom = DateTime.Today.AddYears(-5);
 
     [ObservableProperty]
     private DateTime _trDateTo = DateTime.Today;
@@ -165,8 +167,9 @@ public partial class FinanceConfirmViewModel : ObservableObject
     [ObservableProperty]
     private int _trStatus;
 
+    /// <summary>代销付款确认默认起始日期（2026-12-23 需求：当天往前 5 年）。</summary>
     [ObservableProperty]
-    private DateTime _csDateFrom = DateTime.Today;
+    private DateTime _csDateFrom = DateTime.Today.AddYears(-5);
 
     [ObservableProperty]
     private DateTime _csDateTo = DateTime.Today;

@@ -109,7 +109,7 @@
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                           Background="Transparent" ShowsPreview="True" ResizeBehavior="PreviousAndNext"/>
 
-            <!-- 进货历史（2026-11-07 需求）：选中明细行对应配件；查询口径/列/负数量红字/空态与订单生成页完全同源 -->
+            <!-- 进货历史（2026-11-07 需求）：选中明细行对应配件；查询口径/负数量红字/空态与订单生成页完全同源（列序 2026-12-23 调整：供应商前置、单号后移） -->
             <DockPanel Grid.Column="2">
                 <TextBlock DockPanel.Dock="Top" Text="进货历史（选中明细配件）" FontWeight="Bold" Margin="2,0,0,4"/>
                 <Border Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="3">
@@ -118,15 +118,15 @@
                                   AutoGenerateColumns="False" CanUserAddRows="False"
                                   HeadersVisibility="Column" FontSize="12" Margin="1" IsReadOnly="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="单号" Binding="{Binding Cno}" IsReadOnly="True" Width="90"/>
-                                <DataGridTextColumn Header="日期" Binding="{Binding InDate, Mode=OneWay, StringFormat=yyyy-MM-dd}" IsReadOnly="True" Width="82"/>
-                                <DataGridTextColumn Header="供应商" Binding="{Binding Gyname}" IsReadOnly="True" Width="*"/>
-                                <DataGridTextColumn Header="数量" Binding="{Binding Qty, Mode=OneWay, Converter={StaticResource QtyInt}}" IsReadOnly="True" Width="50"
+                                <!-- 列序调整（2026-12-23 需求）：供应商前置并设保底宽度（窄面板下不再被压成一个字，必要时横向滚动），单号后移至最后 -->
+                                <DataGridTextColumn Header="供应商" Binding="{Binding Gyname}" IsReadOnly="True" Width="*" MinWidth="100"/>
+                                <DataGridTextColumn Header="日期" Binding="{Binding InDate, Mode=OneWay, StringFormat=yyyy-MM-dd}" IsReadOnly="True" Width="72"/>
+                                <DataGridTextColumn Header="数量" Binding="{Binding Qty, Mode=OneWay, Converter={StaticResource QtyInt}}" IsReadOnly="True" Width="36"
                                                     ElementStyle="{StaticResource NumCellRight}"/>
-                                <DataGridTextColumn Header="进价(含税)" Binding="{Binding Iprj, Mode=OneWay, StringFormat=N2}" IsReadOnly="True" Width="85"
+                                <!-- 价格只留进价(不含税)（2026-12-23 需求）：移除进价(含税)列 -->
+                                <DataGridTextColumn Header="进价(不含税)" Binding="{Binding Iprc, Mode=OneWay, StringFormat=N2}" IsReadOnly="True" Width="86"
                                                     ElementStyle="{StaticResource NumCellRight}"/>
-                                <DataGridTextColumn Header="进价(不含税)" Binding="{Binding Iprc, Mode=OneWay, StringFormat=N2}" IsReadOnly="True" Width="75"
-                                                    ElementStyle="{StaticResource NumCellRight}"/>
+                                <DataGridTextColumn Header="单号" Binding="{Binding Cno}" IsReadOnly="True" Width="78"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <!-- 空态/加载/错误提示：未选中配件或该配件无进货记录时显示，避免空白区 -->

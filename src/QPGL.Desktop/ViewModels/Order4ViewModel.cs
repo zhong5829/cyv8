@@ -59,6 +59,21 @@ public partial class Order4ViewModel : ObservableObject
     [ObservableProperty] private string _supplyInfo = "";
     [ObservableProperty] private string _suggestInfo = "";
 
+    /// <summary>当前明细合计（2026-12-23 需求）：总数=Σ订数，总金额=Σ进价×订数（与导出合计/并入在途同口径）。</summary>
+    [ObservableProperty] private string _linesSummary = "总数 0　总金额 0.00";
+
+    public Order4ViewModel()
+    {
+        Lines.CollectionChanged += (_, _) => UpdateLinesSummary();
+    }
+
+    private void UpdateLinesSummary()
+    {
+        var qty = Lines.Sum(l => l.Oqty);
+        var amount = Lines.Sum(l => l.Iprj * l.Oqty);
+        LinesSummary = $"总数 {QtyTruncateConverter.Format(qty)}　总金额 {amount:N2}";
+    }
+
     partial void OnSelectedLineChanged(PlanLineRow? value)
     {
         _ = RefreshLinkAsync();

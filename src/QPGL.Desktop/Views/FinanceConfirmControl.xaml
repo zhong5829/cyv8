@@ -97,7 +97,7 @@
                 </Border>
             </TabItem>
             <TabItem Header="入库确认">
-                <!-- 旧 setsource CASE 2：进库单号/供应商 + 默认近 7 天未确认；状态选项照抄 Dh.row32 CASE 2 fr_find -->
+                <!-- 旧 setsource CASE 2：进库单号/供应商 + 默认未确认（日期范围 2026-12-23 改当天往前 5 年至当天）；状态选项照抄 Dh.row32 CASE 2 fr_find -->
                 <Border Background="#FAFBFD" Padding="6,4">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="状态" VerticalAlignment="Center"/>
@@ -143,7 +143,7 @@
                 </Border>
             </TabItem>
             <TabItem Header="调拨确认">
-                <!-- 旧 setsource CASE 3：调拨单号/客户 + 默认近 7 天未确认；状态选项照抄 Dh.row32 CASE 3 fr_find -->
+                <!-- 旧 setsource CASE 3：调拨单号/客户 + 默认未确认（日期范围 2026-12-23 改当天往前 5 年至当天）；状态选项照抄 Dh.row32 CASE 3 fr_find -->
                 <Border Background="#FAFBFD" Padding="6,4">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="状态" VerticalAlignment="Center"/>

@@ -133,7 +133,11 @@
                         <TextBlock Text="{Binding InInfo}" Foreground="#555" Margin="0,0,16,0"/>
                         <TextBlock Text="{Binding TransitInfo}" Foreground="#555" Margin="0,0,16,0"/>
                         <TextBlock Text="{Binding SupplyInfo}" Foreground="#555" Margin="0,0,16,0"/>
-                        <TextBlock Text="{Binding SuggestInfo}" Foreground="{StaticResource BrandBrush}"/>
+                        <TextBlock Text="{Binding SuggestInfo}" Foreground="{StaticResource BrandBrush}" Margin="0,0,16,0"/>
+                        <!-- 当前明细合计（2026-12-23 需求，改放底部）：总数=Σ订数，总金额=Σ进价×订数 -->
+                        <TextBlock Text="{Binding LinesSummary}" FontWeight="Bold" Foreground="{StaticResource BrandBrush}"
+                                   VerticalAlignment="Center"
+                                   ToolTip="当前计划单明细合计：总数=Σ订数，总金额=Σ进价×订数"/>
                     </WrapPanel>
                 </Border>
 
